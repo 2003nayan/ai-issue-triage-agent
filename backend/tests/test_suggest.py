@@ -34,12 +34,13 @@ class SuggestTests(unittest.TestCase):
         for reply in (
             "See #999 for details.", "See https://example.com for a fix.", "See [the fix](../pull/1).",
             "See [the fix][1].\n\n[1]: ../pull/1", "See <a href='/x'>this</a>.",
+            "Email <help@example.com>.", "Email help@example.com.", "See <mailto:help@example.com>.",
         ):
             complete = Mock(return_value=response(reply=reply))
             self.assertIsNone(suggest_triage("Terminal flickers\nOn Linux.", NEW, CANDIDATES, complete))
 
     def test_allows_plain_text_comparisons(self):
-        reply = "Thanks! Does this happen on VS Code <v1.96 or only on versions > 1.96?"
+        reply = "Thanks @octocat! Does this happen on VS Code <v1.96 or only on versions > 1.96?"
         complete = Mock(return_value=response(reply=reply))
         self.assertEqual(suggest_triage("Terminal flickers\nOn Linux.", NEW, CANDIDATES, complete)["reply"], reply)
 
