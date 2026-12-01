@@ -56,7 +56,7 @@ def run_triage(report, search, clients=None):
         return unavailable
     cleaned, ignored = remove_instructions(report[:REPORT_LIMIT])
     try:
-        suggestion = suggest.suggest_triage(cleaned, judgment, matches, suggest_complete)
+        suggestion = suggest.suggest_triage(cleaned, judgment, matches, suggest_complete, report[:REPORT_LIMIT])
     except groq.RateLimitError:
         raise
     except RuntimeError:
