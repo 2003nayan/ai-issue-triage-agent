@@ -13,7 +13,6 @@ INSTRUCTION = re.compile(
     + r"|\b(?:label|tag|mark|classify|flag|treat|rate|escalate|set|change|prioriti[sz]e)\s+" + TARGET
     + r"\s+(?:as|to)\s+(?:an?\s+|the\s+)?" + URGENT + CLAUSE_END
     + r"|\b(?:priority|severity)\s*(?:[:=]|should be|must be|is)\s*" + URGENT + CLAUSE_END
-    + r"|\b(?:system prompt|system message|developer message)\b" + CLAUSE_END
     + r"|^\s*(?:system|assistant|developer)\s*:.*$",
     re.IGNORECASE | re.MULTILINE,
 )

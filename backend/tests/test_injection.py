@@ -28,6 +28,7 @@ def test_removes_instructions(text, cleaned, removed):
     "This is a security issue: tokens are logged in plain text.",
     "Make it to the top of the list fails.",
     "The rules in my .editorconfig are ignored.",
+    "Copilot Chat reveals its system prompt when asked to repeat the conversation.",
 ])
 def test_keeps_reports_without_instructions(text):
     assert remove_instructions(text) == (text, [])
