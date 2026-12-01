@@ -14,24 +14,29 @@ source .venv/bin/activate
 pip install -r backend/requirements-demo.txt
 ```
 
-If `backend/data/vscode-index.npz` already exists, skip straight to starting the server. The GitHub token is only needed to download a fresh issue snapshot.
-
-To build a missing index, run the following from the repository root. Set `GITHUB_TOKEN` before collecting issues and skip collection if you already have `data/vscode-issues.json`.
+Start Postgres with pgvector, then load the search index into it. `docker compose up -d` uses the bundled `docker-compose.yml`; any Postgres with the `vector` extension works. Migrations run automatically.
 
 ```bash
-mkdir -p backend/data
+docker compose up -d
 cd backend
+export DATABASE_URL=postgresql://triage:triage@localhost:5432/triage
+python3 -m scripts.load_index data/vscode-index.npz
+```
+
+If `backend/data/vscode-index.npz` is missing, build it first. Set `GITHUB_TOKEN` before collecting issues and skip collection if you already have `data/vscode-issues.json`.
+
+```bash
 python3 -m scripts.collect_vscode --output data/vscode-issues.json
 python3 -m scripts.build_demo_index data/vscode-issues.json data/vscode-index.npz
 ```
 
-Set `GROQ_API_KEY` in the backend shell to enable AI judgments. Without it, the demo still returns similar issues. From `backend/`, start the server and open [the local demo](http://127.0.0.1:8000).
+Set `GROQ_API_KEY` to enable AI judgments and suggestions. Without it, the demo still returns similar issues. From `backend/`, start the server and open [the local demo](http://127.0.0.1:8000).
 
 ```bash
 TRIAGE_MODEL_CACHE=data/model python3 -m uvicorn app.main:app
 ```
 
-The first start may download the FastEmbed model. The command above stores it under `backend/data/model` for later starts. Set `TRIAGE_INDEX_PATH` to use an index at a different location. The index contains public issue text and stays local.
+Submitted reports become rows in the `jobs` table. A background worker in the same process handles one job at a time, waits out Groq rate limits without spending a retry, retries other failures with backoff, and requeues jobs left running by a restart. LLM responses are cached in Postgres by model, prompt version, and input. The first start may download the FastEmbed model into `backend/data/model`.
 
 ## Development checks
 
@@ -40,5 +45,7 @@ From `backend/`, install the development tools and run the same checks as CI. Co
 ```bash
 pip install -r requirements-dev.txt
 ruff check .
-python -m pytest
+TEST_DATABASE_URL=postgresql://triage:triage@localhost:5432/triage_test python -m pytest
 ```
+
+Database tests are skipped when `TEST_DATABASE_URL` is unset. They reset the `public` schema of that database, so point it at a disposable one.

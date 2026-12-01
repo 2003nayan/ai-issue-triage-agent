@@ -24,6 +24,12 @@ type Result = {
   suggestion: Suggestion | null;
 };
 
+type Job = {
+  status: 'queued' | 'running' | 'done' | 'failed';
+  queued_ahead: number;
+  result: Result | null;
+};
+
 const verdictNames = { duplicate: 'Likely duplicate', new: 'No duplicate identified', unsure: 'Unsure' };
 const typeNames = { bug: 'Bug', feature: 'Feature request', question: 'Question', docs: 'Documentation', unclear: 'Unclear' };
 const issueUrl = (number: number) => `https://github.com/microsoft/vscode/issues/${number}`;
@@ -68,6 +74,7 @@ function App() {
   const [result, setResult] = useState<Result | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,20 +82,38 @@ function App() {
     setError('');
     setResult(null);
     setPending(true);
+    setStatus('Queued…');
     try {
       const response = await fetch('/api/demo/triage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, description }),
-        signal: AbortSignal.timeout(90_000),
+        signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error('Request failed');
-      setResult(await response.json());
+      const { job_id: jobId } = await response.json();
+      setResult(await pollJob(jobId));
     } catch {
       setError('Couldn’t check this issue. Check your connection and try again.');
     } finally {
       setPending(false);
     }
+  }
+
+  async function pollJob(jobId: string): Promise<Result> {
+    const deadline = Date.now() + 180_000;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const response = await fetch(`/api/demo/jobs/${jobId}`, { signal: AbortSignal.timeout(15_000) });
+      if (!response.ok) throw new Error('Request failed');
+      const job: Job = await response.json();
+      if (job.status === 'done' && job.result) return job.result;
+      if (job.status === 'failed') throw new Error('Job failed');
+      setStatus(job.status === 'running'
+        ? 'Searching older reports and checking the evidence…'
+        : `Queued${job.queued_ahead ? ` behind ${job.queued_ahead} report${job.queued_ahead === 1 ? '' : 's'}` : ''}…`);
+    }
+    throw new Error('Timed out');
   }
 
   function fillExample() {
@@ -128,7 +153,7 @@ function App() {
         <section className="panel results" aria-busy={pending}>
           <div className="panel-heading"><h2>Results</h2></div>
           {error && <p className="message" role="alert">{error}</p>}
-          {pending && <p className="message" role="status">Searching older reports and checking the evidence…</p>}
+          {pending && <p className="message" role="status">{status}</p>}
           {!error && !pending && !result && <p className="message">Your verdict and similar issues will appear here.</p>}
           {result && <div aria-live="polite">
             <div className={`verdict ${result.judgment.verdict}`}>

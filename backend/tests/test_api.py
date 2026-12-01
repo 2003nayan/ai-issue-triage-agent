@@ -1,14 +1,16 @@
-"""Cover the demo endpoint with a fake search index and LLM."""
+"""Cover the queued demo flow with a real database and fake search and LLM."""
 
-import unittest
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app import main
-from app.llm.cache import ResponseCache
+from app import main, worker
+from app.llm.cache import DatabaseCache
+from app.llm.groq import RateLimitError
 
 CANDIDATES = [{"number": 10, "title": "Terminal freezes on resize", "report": "Terminal freezes on resize\nThe UI hangs."}]
+REPORT = {"title": "Terminal freezes on resize", "description": "The whole window stops responding."}
 
 
 class FakeSearch:
@@ -25,31 +27,97 @@ def fake_complete(api_key, messages, schema, **options):
     }
 
 
-class DemoApiTests(unittest.TestCase):
-    def setUp(self):
-        main.app.state.search = FakeSearch()
-        main.app.state.cache = ResponseCache()
-        self.client = TestClient(main.app)
+@pytest.fixture
+def client(pool):
+    main.app.state.pool = pool
+    main.app.state.search = FakeSearch()
+    main.app.state.cache = DatabaseCache(pool)
+    return TestClient(main.app)
 
-    def test_returns_judgment_and_suggestion(self):
-        with patch.dict("os.environ", {"GROQ_API_KEY": "fake"}), patch.object(main, "complete", fake_complete):
-            body = self.client.post("/api/demo/triage", json={
-                "title": "Terminal freezes on resize", "description": "The whole window stops responding.",
-            }).json()
-        self.assertEqual(body["judgment"]["duplicate_of"], 10)
-        self.assertEqual(body["suggestion"]["labels"], ["bug", "duplicate", "terminal"])
-        self.assertEqual(body["matches"], [{"number": 10, "title": "Terminal freezes on resize"}])
 
-    def test_without_api_key_returns_matches_only(self):
-        with patch.dict("os.environ", {}, clear=True):
-            body = self.client.post("/api/demo/triage", json={
-                "title": "Terminal freezes on resize", "description": "The whole window stops responding.",
-            }).json()
-        self.assertFalse(body["judge_available"])
-        self.assertIsNone(body["suggestion"])
-        self.assertEqual(len(body["matches"]), 1)
+def process(job):
+    return main.process_job(main.app, job)
 
-    def test_sparse_report_gets_detail_request(self):
-        body = self.client.post("/api/demo/triage", json={"title": "Terminal broken"}).json()
-        self.assertEqual(body["suggestion"]["labels"], ["info-needed"])
-        self.assertEqual(body["matches"], [])
+
+def test_queued_report_returns_judgment_and_suggestion(client, pool):
+    job_id = client.post("/api/demo/triage", json=REPORT).json()["job_id"]
+    assert client.get(f"/api/demo/jobs/{job_id}").json() == {"status": "queued", "queued_ahead": 0, "result": None}
+    with patch.dict("os.environ", {"GROQ_API_KEY": "fake"}), patch("app.llm.groq.complete", fake_complete):
+        assert worker.run_once(pool, process)
+    body = client.get(f"/api/demo/jobs/{job_id}").json()
+    assert body["status"] == "done"
+    assert body["result"]["judgment"]["duplicate_of"] == 10
+    assert body["result"]["suggestion"]["labels"] == ["bug", "duplicate", "terminal"]
+    assert not worker.run_once(pool, process)
+
+
+def test_identical_reports_reuse_cached_llm_responses(client, pool):
+    calls = []
+
+    def counting(*args, **options):
+        calls.append(options.get("name"))
+        return fake_complete(*args, **options)
+
+    with patch.dict("os.environ", {"GROQ_API_KEY": "fake"}), patch("app.llm.groq.complete", counting):
+        for _ in range(2):
+            client.post("/api/demo/triage", json=REPORT)
+            worker.run_once(pool, process)
+    assert len(calls) == 2
+
+
+def test_without_api_key_returns_matches_only(client, pool):
+    job_id = client.post("/api/demo/triage", json=REPORT).json()["job_id"]
+    with patch.dict("os.environ", {}, clear=True):
+        worker.run_once(pool, process)
+    result = client.get(f"/api/demo/jobs/{job_id}").json()["result"]
+    assert result["judge_available"] is False
+    assert result["suggestion"] is None
+    assert len(result["matches"]) == 1
+
+
+def test_sparse_report_gets_detail_request(client, pool):
+    job_id = client.post("/api/demo/triage", json={"title": "Terminal broken"}).json()["job_id"]
+    worker.run_once(pool, process)
+    result = client.get(f"/api/demo/jobs/{job_id}").json()["result"]
+    assert result["suggestion"]["labels"] == ["info-needed"]
+    assert result["matches"] == []
+
+
+def test_rate_limit_requeues_without_spending_an_attempt(client, pool):
+    job_id = client.post("/api/demo/triage", json=REPORT).json()["job_id"]
+
+    def limited(job):
+        raise RateLimitError(30)
+
+    worker.run_once(pool, limited)
+    with pool.connection() as connection:
+        job = connection.execute(
+            "select status, attempts, run_after > now() + interval '20 seconds' as delayed from jobs where id = %s",
+            (job_id,),
+        ).fetchone()
+    assert job == {"status": "queued", "attempts": 0, "delayed": True}
+    assert not worker.run_once(pool, limited)
+
+
+def test_repeated_failures_mark_job_failed(client, pool):
+    job_id = client.post("/api/demo/triage", json=REPORT).json()["job_id"]
+
+    def broken(job):
+        raise ValueError("boom")
+
+    for _ in range(worker.MAX_ATTEMPTS):
+        with pool.connection() as connection:
+            connection.execute("update jobs set run_after = now()")
+        worker.run_once(pool, broken)
+    assert client.get(f"/api/demo/jobs/{job_id}").json()["status"] == "failed"
+
+
+def test_stale_running_jobs_are_requeued(client, pool):
+    job_id = client.post("/api/demo/triage", json=REPORT).json()["job_id"]
+    worker.claim_job(pool)
+    worker.reset_stale_jobs(pool)
+    assert client.get(f"/api/demo/jobs/{job_id}").json()["status"] == "queued"
+
+
+def test_unknown_job_is_404(client):
+    assert client.get("/api/demo/jobs/00000000-0000-0000-0000-000000000000").status_code == 404
