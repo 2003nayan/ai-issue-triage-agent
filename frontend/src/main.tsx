@@ -1,5 +1,6 @@
 import { StrictMode, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { RepoAnalysis } from './RepoAnalysis';
 import './style.css';
 
 type Judgment = {
@@ -69,6 +70,34 @@ function SuggestionPanel({ suggestion }: { suggestion: Suggestion }) {
 }
 
 function App() {
+  const [view, setView] = useState<'issue' | 'repo'>(window.location.hash === '#repo' ? 'repo' : 'issue');
+
+  function show(next: 'issue' | 'repo') {
+    setView(next);
+    window.history.replaceState(null, '', next === 'repo' ? '#repo' : window.location.pathname);
+  }
+
+  return (
+    <main>
+      <header className="masthead">
+        <span className="brand"><span className="mark" aria-hidden="true"><i /><i /><i /></span> Issue Triage</span>
+        <nav className="tabs" aria-label="Tools">
+          <button type="button" aria-pressed={view === 'issue'} onClick={() => show('issue')}>Check an issue</button>
+          <button type="button" aria-pressed={view === 'repo'} onClick={() => show('repo')}>Analyze a repository</button>
+        </nav>
+      </header>
+      {view === 'issue' ? <IssueCheck /> : <>
+        <div className="intro">
+          <h1>Find repeated issues</h1>
+          <p>Enter a public GitHub repository to group issues that report the same problem.</p>
+        </div>
+        <div className="analysis-layout"><RepoAnalysis /></div>
+      </>}
+    </main>
+  );
+}
+
+function IssueCheck() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [result, setResult] = useState<Result | null>(null);
@@ -122,14 +151,10 @@ function App() {
   }
 
   return (
-    <main>
-      <header className="masthead">
-        <span className="brand"><span className="mark" aria-hidden="true"><i /><i /><i /></span> Issue Triage</span>
-        <a href="https://github.com/microsoft/vscode">microsoft/vscode</a>
-      </header>
+    <>
       <div className="intro">
         <h1>Check for duplicate issues</h1>
-        <p>Paste a bug report to find similar VS Code issues and see what they have in common.</p>
+        <p>Paste a bug report to find similar <a href="https://github.com/microsoft/vscode">microsoft/vscode</a> issues and see what they have in common.</p>
       </div>
       <div className="workspace">
         <section className="panel">
@@ -175,7 +200,7 @@ function App() {
           </div>}
         </section>
       </div>
-    </main>
+    </>
   );
 }
 

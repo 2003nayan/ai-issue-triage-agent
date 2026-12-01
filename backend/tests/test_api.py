@@ -157,3 +157,50 @@ def test_database_cache_forgets_rejected_responses(pool):
     assert cached([], {}) == {"answer": 1}
     cached.forget([], {})
     assert cached([], {}) == {"answer": 2}
+
+
+class FakeEmbedder:
+    def passages(self, texts, on_progress=None):
+        import numpy as np
+
+        if on_progress:
+            on_progress(len(texts))
+        return np.tile(np.array([[1.0, 0.0]], dtype=np.float32), (len(texts), 1))
+
+
+REPO_ISSUES = [
+    {"number": n, "title": f"Crash on start {n}", "body": "The window closes right after launching it.",
+     "state": "open", "created_at": f"2026-01-0{n}"}
+    for n in (1, 2)
+]
+
+
+def test_repository_analysis_reports_groups(client, pool):
+    main.app.state.search.embedder = FakeEmbedder()
+    queued = client.post("/api/analyses", json={"repo_url": "https://github.com/Owner/Repo"}).json()
+    assert queued["repo"] == "Owner/Repo" and not queued["reused"]
+    assert client.post("/api/analyses", json={"repo_url": "owner/repo"}).json()["job_id"] == queued["job_id"]
+    with patch.dict("os.environ", {}, clear=True), \
+            patch("app.services.github.fetch_repo", return_value={"full_name": "Owner/Repo"}), \
+            patch("app.services.github.fetch_issues", return_value=(REPO_ISSUES, 3, False)):
+        assert worker.run_once(pool, process)
+    body = client.get(f"/api/analyses/{queued['job_id']}").json()
+    assert body["status"] == "done" and body["error"] is None
+    assert body["progress"]["stage"] == "grouping"
+    assert body["result"]["groups_count"] == 1 and body["result"]["skipped_pull_requests"] == 3
+
+
+def test_repository_analysis_shows_github_errors(client, pool):
+    job_id = client.post("/api/analyses", json={"repo_url": "owner/missing"}).json()["job_id"]
+    error = main.github.GitHubError("Repository not found.")
+    with patch("app.services.github.fetch_repo", side_effect=error):
+        worker.run_once(pool, process)
+    body = client.get(f"/api/analyses/{job_id}").json()
+    assert (body["status"], body["error"]) == ("failed", "Repository not found.")
+    assert client.post("/api/analyses", json={"repo_url": "owner/missing"}).json()["job_id"] != job_id
+
+
+def test_repository_analysis_rejects_other_urls(client):
+    response = client.post("/api/analyses", json={"repo_url": "https://gitlab.com/a/b"})
+    assert response.status_code == 422
+    assert client.get("/api/analyses/00000000-0000-0000-0000-000000000000").status_code == 404

@@ -2,6 +2,7 @@
 
 from threading import Lock
 
+import numpy as np
 from fastembed import TextEmbedding
 
 from scripts.semantic_search import MODEL, unit_vectors
@@ -15,6 +16,16 @@ class Embedder:
     def query(self, text):
         with self.lock:
             return unit_vectors(self.model.query_embed([text]))[0]
+
+    def passages(self, texts, on_progress=None, batch=64):
+        """Embed documents in batches, reporting how many are done."""
+        vectors = []
+        for start in range(0, len(texts), batch):
+            with self.lock:
+                vectors.extend(self.model.passage_embed(texts[start:start + batch], batch_size=16))
+            if on_progress:
+                on_progress(min(start + batch, len(texts)))
+        return unit_vectors(vectors) if vectors else np.empty((0, 384), dtype=np.float32)
 
 
 class IssueSearch:

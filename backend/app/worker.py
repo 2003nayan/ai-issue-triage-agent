@@ -15,6 +15,31 @@ LEASE_SECONDS = 600
 OWNED = "id = %s and status = 'running' and attempts = %s"
 
 
+class JobFailed(Exception):
+    """A failure that retrying cannot fix. The message is shown to the person who queued the job."""
+
+
+def update_progress(pool, job, progress):
+    """Record progress and renew the lease so long jobs are not reclaimed."""
+    with pool.connection() as connection:
+        connection.execute(
+            f"update jobs set progress = %s, updated_at = now() where {OWNED}",
+            (Jsonb(progress), job["id"], job["attempts"]),
+        )
+
+
+def fail_job(pool, job, message):
+    with pool.connection() as connection:
+        connection.execute(
+            f"""
+            update jobs set status = 'failed', error = %s, updated_at = now(),
+              progress = coalesce(progress, '{{}}'::jsonb) || jsonb_build_object('error', %s::text)
+            where {OWNED}
+            """,
+            (message, message, job["id"], job["attempts"]),
+        )
+
+
 def claim_job(pool):
     with pool.connection() as connection:
         return connection.execute(
@@ -74,6 +99,8 @@ def run_once(pool, process):
         result = process(job)
     except RateLimitError as error:
         retry_job(pool, job, error.retry_after, str(error), count_attempt=False)
+    except JobFailed as error:
+        fail_job(pool, job, str(error))
     except Exception as error:
         log.exception("Job %s failed", job["id"])
         retry_job(pool, job, 5 * 2 ** job["attempts"], f"{type(error).__name__}: {error}")
