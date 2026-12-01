@@ -18,11 +18,11 @@ Start with local Postgres and pgvector, then ingest a small issue sample and cou
 
 ## Coding Style
 
-Use four-space indentation and `snake_case` for Python modules and functions. Use two spaces for TypeScript, `PascalCase` for React components, and `camelCase` for functions and variables. Keep prompts versioned under `backend/app/prompts/`. Formatter and lint configurations are pending.
+Use four-space indentation and `snake_case` for Python modules and functions. Use two spaces for TypeScript, `PascalCase` for React components, and `camelCase` for functions and variables. Keep prompts versioned under `backend/app/prompts/`. Run `ruff check .` from `backend/`; its configuration lives in `backend/pyproject.toml`.
 
 ## Testing
 
-Use `test_*.py` for backend tests and run `python -m pytest` from `backend/` once pytest is configured. Cover text normalization, webhook signatures, and output validation. Use a fake LLM client for webhook-to-saved-run integration tests and include adversarial issue text. Rerun evaluation after prompt or model changes and report held-out metrics with sample sizes. A coverage threshold is pending.
+Use `test_*.py` for backend tests and run `python -m pytest` from `backend/` after `pip install -r requirements-dev.txt`. CI runs lint, tests, and the frontend build on every pull request. Cover text normalization, webhook signatures, and output validation. Use a fake LLM client for webhook-to-saved-run integration tests and include adversarial issue text. Rerun evaluation after prompt or model changes and report held-out metrics with sample sizes. A coverage threshold is pending.
 
 ## Commits and Pull Requests
 
