@@ -40,7 +40,7 @@ class SuggestTests(unittest.TestCase):
             self.assertIsNone(suggest_triage("Terminal flickers\nOn Linux.", NEW, CANDIDATES, complete))
 
     def test_allows_plain_text_comparisons(self):
-        reply = "Thanks @octocat! Does this happen on VS Code <v1.96 or only on versions > 1.96?"
+        reply = "Thanks @octocat! Does this happen on VS Code <v1.96, or with typescript@5.7.3 and @types/node@18.0.0-beta?"
         complete = Mock(return_value=response(reply=reply))
         self.assertEqual(suggest_triage("Terminal flickers\nOn Linux.", NEW, CANDIDATES, complete)["reply"], reply)
 

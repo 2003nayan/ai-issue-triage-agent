@@ -34,7 +34,7 @@ SCHEMA = {
 ISSUE_REFERENCE = re.compile(r"#(\d+)")
 LINK_PATTERN = re.compile(
     r"https?://|www\.|\]\s*[(\[]|^\s*\[[^\]]+\]:|<!--|</?[a-z][a-z0-9-]*(\s[^<>]*)?/?>"
-    r"|<[a-z][\w+.-]*:[^<>\s]*>|[\w.+-]+@[\w-]+\.[\w.-]+",
+    r"|<[a-z][\w+.-]*:[^<>\s]*>|[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}\b",
     re.IGNORECASE | re.MULTILINE,
 )
 
