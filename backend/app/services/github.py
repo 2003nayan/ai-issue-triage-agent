@@ -68,7 +68,7 @@ def fetch_issues(name, limit, token=None, on_page=None):
     """Return up to `limit` newest issues, excluding pull requests, and whether GitHub stopped us early."""
     query = urlencode({"state": "all", "sort": "created", "direction": "desc", "per_page": 100})
     url = f"{API}/repos/{name}/issues?{query}"
-    issues, skipped = [], 0
+    issues, skipped, seen = [], 0, set()
     # Pull requests share the issues endpoint, so allow extra pages for PR-heavy repositories.
     pages_left = limit // 100 * 3 + 3
     while url and len(issues) < limit and pages_left:
@@ -81,7 +81,8 @@ def fetch_issues(name, limit, token=None, on_page=None):
         for item in items:
             if "pull_request" in item:
                 skipped += 1
-            elif len(issues) < limit:
+            elif len(issues) < limit and item["number"] not in seen:
+                seen.add(item["number"])
                 issues.append({
                     "number": item["number"],
                     "title": item["title"],

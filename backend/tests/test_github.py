@@ -46,6 +46,16 @@ def test_fetch_issues_skips_pull_requests_and_follows_pages():
     assert (skipped, limited, seen) == (1, False, [2, 3])
 
 
+def test_issue_repeated_across_shifted_pages_is_kept_once():
+    pages = {
+        None: ([item(3), item(2)], '<https://api.github.com/next>; rel="next"'),
+        "next": ([item(2), item(1)], ""),
+    }
+    with patch.object(github, "get", lambda url, token: pages["next" if url.endswith("next") else None]):
+        issues, _, _ = github.fetch_issues("o/r", 10)
+    assert [issue["number"] for issue in issues] == [3, 2, 1]
+
+
 def test_page_budget_spent_on_pull_requests_marks_result_limited():
     def fake_get(url, token):
         return [item(number, pull=True) for number in range(100)], '<https://api.github.com/next>; rel="next"'
