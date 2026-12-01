@@ -1,0 +1,115 @@
+import { StrictMode, useState, type FormEvent } from 'react';
+import { createRoot } from 'react-dom/client';
+import './style.css';
+
+type Judgment = {
+  verdict: 'duplicate' | 'new' | 'unsure';
+  duplicate_of: number | null;
+  reason: string;
+  issue_quote: string | null;
+  candidate_quote: string | null;
+};
+
+type Result = {
+  matches: { number: number; title: string }[];
+  judgment: Judgment;
+  judge_available: boolean;
+};
+
+const verdictNames = { duplicate: 'Likely duplicate', new: 'No duplicate identified', unsure: 'Unsure' };
+const issueUrl = (number: number) => `https://github.com/microsoft/vscode/issues/${number}`;
+
+function App() {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [result, setResult] = useState<Result | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!title.trim() || pending) return;
+    setError('');
+    setResult(null);
+    setPending(true);
+    try {
+      const response = await fetch('/api/demo/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, description }),
+        signal: AbortSignal.timeout(90_000),
+      });
+      if (!response.ok) throw new Error('Request failed');
+      setResult(await response.json());
+    } catch {
+      setError('Couldn’t check this issue. Check your connection and try again.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function fillExample() {
+    setTitle('Copilot code index update fails with HTTP 413');
+    setDescription('When I update the semantic index for my workspace in VS Code, Copilot reports HTTP 413. Trying again gives the same error.');
+    setResult(null);
+    setError('');
+  }
+
+  return (
+    <main>
+      <header className="masthead">
+        <span className="brand"><span className="mark" aria-hidden="true"><i /><i /><i /></span> Issue Triage</span>
+        <a href="https://github.com/microsoft/vscode">microsoft/vscode</a>
+      </header>
+      <div className="intro">
+        <h1>Check for duplicate issues</h1>
+        <p>Paste a bug report to find similar VS Code issues and see what they have in common.</p>
+      </div>
+      <div className="workspace">
+        <section className="panel">
+          <div className="panel-heading">
+            <h2>Issue report</h2>
+            <button type="button" className="example" onClick={fillExample} disabled={pending}>Use an example</button>
+          </div>
+          <form onSubmit={submit}>
+            <label htmlFor="title">Title</label>
+            <input id="title" value={title} maxLength={240} required disabled={pending}
+              onChange={(event) => setTitle(event.target.value)} placeholder="Summarize the issue" />
+            <label htmlFor="description">Description</label>
+            <textarea id="description" value={description} maxLength={6000} disabled={pending}
+              onChange={(event) => setDescription(event.target.value)} placeholder="What happened? What triggered it?" />
+            <p className="privacy">Report text is sent to Groq for analysis. Use public information only.</p>
+            <button className="primary" disabled={pending || !title.trim()}>{pending ? 'Checking issue…' : 'Check issue'}</button>
+          </form>
+        </section>
+        <section className="panel results" aria-busy={pending}>
+          <div className="panel-heading"><h2>Results</h2></div>
+          {error && <p className="message" role="alert">{error}</p>}
+          {pending && <p className="message" role="status">Searching older reports and checking the evidence…</p>}
+          {!error && !pending && !result && <p className="message">Your verdict and similar issues will appear here.</p>}
+          {result && <div aria-live="polite">
+            <div className={`verdict ${result.judgment.verdict}`}>
+              <h3>{result.judge_available ? verdictNames[result.judgment.verdict] : 'Judge unavailable'}</h3>
+              <p>{result.judgment.reason}</p>
+              {result.judgment.duplicate_of !== null &&
+                <a href={issueUrl(result.judgment.duplicate_of)}>View issue #{result.judgment.duplicate_of}</a>}
+            </div>
+            {result.judgment.issue_quote && result.judgment.candidate_quote && <div className="evidence">
+              <h3>Matching evidence</h3>
+              <p>Submitted report</p><blockquote>{result.judgment.issue_quote}</blockquote>
+              <p>Older issue</p><blockquote>{result.judgment.candidate_quote}</blockquote>
+            </div>}
+            {result.matches.length > 0 && <div className="matches">
+              <h3>Similar issues</h3>
+              <ul>{result.matches.map(({ number, title: matchTitle }) => <li key={number}>
+                <a href={issueUrl(number)}><span>#{number}</span>{matchTitle}</a>
+              </li>)}</ul>
+            </div>}
+          </div>}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
