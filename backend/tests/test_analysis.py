@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -79,6 +79,16 @@ def test_long_rate_limit_stops_summaries_but_keeps_groups():
     result = analysis.analyze("o/r", issues, 0, False, embedder, complete)
     assert result["groups_count"] == 1 and result["checked_groups"] == 0
     assert "summary" not in result["groups"][0]
+
+
+def test_repeated_short_rate_limits_stop_summaries():
+    issues = [issue(1, "Crash"), issue(2, "Crash again", day=2)]
+    embedder = FakeEmbedder({"Crash": unit(1, 0), "Crash again": unit(1, 0.05)})
+    complete = Mock(side_effect=RateLimitError(0))
+    with patch.object(analysis.time, "sleep") as sleep:
+        result = analysis.analyze("o/r", issues, 0, False, embedder, complete)
+    assert result["checked_groups"] == 0
+    assert complete.call_count == analysis.MAX_RATE_LIMIT_RETRIES + 1 and sleep.call_count == analysis.MAX_RATE_LIMIT_RETRIES
 
 
 def test_low_detail_groups_are_listed_last_and_not_confirmed():

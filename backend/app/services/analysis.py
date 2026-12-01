@@ -23,6 +23,7 @@ MAX_GROUPS_SHOWN = 50
 MAX_SUMMARIES = 15
 MAX_SUMMARY_WORDS = 30
 MAX_RATE_LIMIT_WAIT = 60
+MAX_RATE_LIMIT_RETRIES = 3
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -144,11 +145,11 @@ def analyze(repo, issues, skipped_pull_requests, limited, embedder, complete=Non
 
 
 def summarize_with_backoff(group, reports, complete):
-    """Wait out short Groq rate limits; give up on the remaining summaries for long ones."""
-    while True:
+    """Wait out a few short Groq rate limits; give up on the remaining summaries after that."""
+    for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
         try:
             return summarize_group(group, reports, complete)
         except RateLimitError as error:
-            if error.retry_after > MAX_RATE_LIMIT_WAIT:
+            if attempt == MAX_RATE_LIMIT_RETRIES or error.retry_after > MAX_RATE_LIMIT_WAIT:
                 raise
             time.sleep(error.retry_after + 1)
