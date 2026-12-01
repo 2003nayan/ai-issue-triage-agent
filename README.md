@@ -36,7 +36,7 @@ Set `GROQ_API_KEY` to enable AI judgments and suggestions. Without it, the demo 
 TRIAGE_MODEL_CACHE=data/model python3 -m uvicorn app.main:app
 ```
 
-Submitted reports become rows in the `jobs` table. A background worker in the same process handles one job at a time, waits out Groq rate limits without spending a retry, retries other failures with backoff, and requeues jobs left running by a restart. LLM responses are cached in Postgres by model, prompt version, and input. The first start may download the FastEmbed model into `backend/data/model`.
+Submitted reports become rows in the `jobs` table. A background worker in the same process handles one job at a time, waits out Groq rate limits without spending a retry, retries other failures with backoff, and reclaims jobs left running for 10 minutes by a crashed or restarted worker. LLM responses are cached in Postgres by model, prompt version, and input. The first start may download the FastEmbed model into `backend/data/model`.
 
 ## Development checks
 

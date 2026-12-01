@@ -10,11 +10,9 @@ from app.llm.groq import RateLimitError
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 4
-
-
-def reset_stale_jobs(pool):
-    with pool.connection() as connection:
-        connection.execute("update jobs set status = 'queued', updated_at = now() where status = 'running'")
+# A running job untouched for this long is assumed abandoned by a crashed or stopped worker.
+LEASE_SECONDS = 600
+OWNED = "id = %s and status = 'running' and attempts = %s"
 
 
 def claim_job(pool):
@@ -23,21 +21,30 @@ def claim_job(pool):
             """
             update jobs set status = 'running', attempts = attempts + 1, updated_at = now()
             where id = (
-              select id from jobs where status = 'queued' and run_after <= now()
+              select id from jobs
+              where (status = 'queued' and run_after <= now())
+                 or (status = 'running' and updated_at < now() - make_interval(secs => %s))
               order by created_at for update skip locked limit 1
             )
             returning id, kind, input, attempts
-            """
+            """,
+            (LEASE_SECONDS,),
         ).fetchone()
 
 
 def finish_job(pool, job, result, latency_ms):
+    """Save the result unless another worker has since reclaimed the job."""
     with pool.connection() as connection:
-        connection.execute(
-            "insert into triage_runs (job_id, result, latency_ms) values (%s, %s, %s)",
-            (job["id"], Jsonb(result), latency_ms),
-        )
-        connection.execute("update jobs set status = 'done', error = null, updated_at = now() where id = %s", (job["id"],))
+        owned = connection.execute(
+            f"update jobs set status = 'done', error = null, updated_at = now() where {OWNED} returning id",
+            (job["id"], job["attempts"]),
+        ).fetchone()
+        if owned:
+            connection.execute(
+                "insert into triage_runs (job_id, result, latency_ms) values (%s, %s, %s)",
+                (job["id"], Jsonb(result), latency_ms),
+            )
+        return owned is not None
 
 
 def retry_job(pool, job, delay_seconds, error, count_attempt=True):
@@ -47,14 +54,14 @@ def retry_job(pool, job, delay_seconds, error, count_attempt=True):
                 """
                 update jobs set status = 'queued', error = %s, updated_at = now(),
                   attempts = attempts - %s, run_after = now() + make_interval(secs => %s)
-                where id = %s
-                """,
-                (error, 0 if count_attempt else 1, delay_seconds, job["id"]),
+                where {OWNED}
+                """.format(OWNED=OWNED),
+                (error, 0 if count_attempt else 1, delay_seconds, job["id"], job["attempts"]),
             )
         else:
             connection.execute(
-                "update jobs set status = 'failed', error = %s, updated_at = now() where id = %s",
-                (error, job["id"]),
+                f"update jobs set status = 'failed', error = %s, updated_at = now() where {OWNED}",
+                (error, job["id"], job["attempts"]),
             )
 
 
@@ -71,7 +78,11 @@ def run_once(pool, process):
         log.exception("Job %s failed", job["id"])
         retry_job(pool, job, 5 * 2 ** job["attempts"], f"{type(error).__name__}: {error}")
     else:
-        finish_job(pool, job, result, int((time.monotonic() - started) * 1000))
+        try:
+            finish_job(pool, job, result, int((time.monotonic() - started) * 1000))
+        except Exception as error:
+            log.exception("Saving job %s failed", job["id"])
+            retry_job(pool, job, 5 * 2 ** job["attempts"], f"{type(error).__name__}: {error}")
     return True
 
 
@@ -84,7 +95,6 @@ class Worker:
         self.thread = Thread(target=self.loop, name="triage-worker", daemon=True)
 
     def start(self):
-        reset_stale_jobs(self.pool)
         self.thread.start()
 
     def stop(self):

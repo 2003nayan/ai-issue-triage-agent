@@ -112,10 +112,37 @@ def test_repeated_failures_mark_job_failed(client, pool):
     assert client.get(f"/api/demo/jobs/{job_id}").json()["status"] == "failed"
 
 
-def test_stale_running_jobs_are_requeued(client, pool):
+def expire_lease(pool):
+    with pool.connection() as connection:
+        connection.execute("update jobs set updated_at = now() - interval '1 hour' where status = 'running'")
+
+
+def test_abandoned_running_jobs_are_reclaimed(client, pool):
+    client.post("/api/demo/triage", json=REPORT)
+    first = worker.claim_job(pool)
+    assert worker.claim_job(pool) is None
+    expire_lease(pool)
+    assert worker.claim_job(pool)["id"] == first["id"]
+
+
+def test_reclaimed_job_ignores_previous_owner(client, pool):
     job_id = client.post("/api/demo/triage", json=REPORT).json()["job_id"]
-    worker.claim_job(pool)
-    worker.reset_stale_jobs(pool)
+    stale = worker.claim_job(pool)
+    expire_lease(pool)
+    current = worker.claim_job(pool)
+    assert not worker.finish_job(pool, stale, {"from": "stale"}, 1)
+    worker.retry_job(pool, stale, 0, "late failure")
+    assert worker.finish_job(pool, current, {"from": "current"}, 1)
+    with pool.connection() as connection:
+        rows = connection.execute("select result from triage_runs").fetchall()
+    assert [row["result"] for row in rows] == [{"from": "current"}]
+    assert client.get(f"/api/demo/jobs/{job_id}").json()["status"] == "done"
+
+
+def test_failed_result_write_requeues_job(client, pool):
+    job_id = client.post("/api/demo/triage", json=REPORT).json()["job_id"]
+    with patch.object(worker, "finish_job", side_effect=RuntimeError("db down")):
+        worker.run_once(pool, lambda job: {"ok": True})
     assert client.get(f"/api/demo/jobs/{job_id}").json()["status"] == "queued"
 
 
