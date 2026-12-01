@@ -101,8 +101,7 @@ function App() {
   }
 
   async function pollJob(jobId: string): Promise<Result> {
-    const deadline = Date.now() + 180_000;
-    while (Date.now() < deadline) {
+    while (true) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       const response = await fetch(`/api/demo/jobs/${jobId}`, { signal: AbortSignal.timeout(15_000) });
       if (!response.ok) throw new Error('Request failed');
@@ -113,7 +112,6 @@ function App() {
         ? 'Searching older reports and checking the evidence…'
         : `Queued${job.queued_ahead ? ` behind ${job.queued_ahead} report${job.queued_ahead === 1 ? '' : 's'}` : ''}…`);
     }
-    throw new Error('Timed out');
   }
 
   function fillExample() {
