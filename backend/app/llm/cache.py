@@ -13,6 +13,13 @@ def cache_key(model, prompt_version, messages, schema):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def forget(complete, messages, schema):
+    """Drop a response that failed validation so a retry asks the model again."""
+    discard = getattr(complete, "forget", None)
+    if callable(discard):
+        discard(messages, schema)
+
+
 class ResponseCache:
     def __init__(self, max_entries=256):
         self.max_entries = max_entries
@@ -32,6 +39,10 @@ class ResponseCache:
             if len(self.entries) > self.max_entries:
                 self.entries.popitem(last=False)
 
+    def delete(self, key):
+        with self.lock:
+            self.entries.pop(key, None)
+
     def wrap(self, complete, model, prompt_version):
         def cached(messages, schema):
             key = cache_key(model, prompt_version, messages, schema)
@@ -41,6 +52,7 @@ class ResponseCache:
                 self.put(key, result)
             return result
 
+        cached.forget = lambda messages, schema: self.delete(cache_key(model, prompt_version, messages, schema))
         return cached
 
 
@@ -59,3 +71,7 @@ class DatabaseCache(ResponseCache):
                 "insert into llm_cache (key, response) values (%s, %s) on conflict (key) do nothing",
                 (key, Jsonb(value)),
             )
+
+    def delete(self, key):
+        with self.pool.connection() as connection:
+            connection.execute("delete from llm_cache where key = %s", (key,))

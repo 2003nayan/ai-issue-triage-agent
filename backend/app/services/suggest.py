@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+from app.llm.cache import forget
+
 PROMPT_VERSION = "suggest_v1"
 PROMPT = Path(__file__).resolve().parents[1] / "prompts" / f"{PROMPT_VERSION}.txt"
 MODEL = "openai/gpt-oss-20b"
@@ -30,6 +32,7 @@ SCHEMA = {
     "additionalProperties": False,
 }
 ISSUE_REFERENCE = re.compile(r"#(\d+)")
+LINK_PATTERN = re.compile(r"https?://|www\.|\]\s*[(\[]|^\s*\[[^\]]+\]:|<[a-z/!]", re.IGNORECASE | re.MULTILINE)
 
 
 def suggest_triage(report, judgment, candidates, complete):
@@ -48,7 +51,7 @@ def suggest_triage(report, judgment, candidates, complete):
         try:
             return finalize(complete(messages, SCHEMA), judgment, known_numbers)
         except ValueError:
-            continue
+            forget(complete, messages, SCHEMA)
     return None
 
 
@@ -74,7 +77,7 @@ def finalize(result, judgment, known_numbers):
         raise ValueError("Labels must come from the allowed list")
     if not isinstance(reply, str) or not reply.strip() or len(reply.split()) > MAX_REPLY_WORDS:
         raise ValueError("Reply is empty or too long")
-    if re.search(r"https?://|www\.", reply, re.IGNORECASE):
+    if LINK_PATTERN.search(reply):
         raise ValueError("Replies must not contain links")
     target = judgment.get("duplicate_of") if judgment.get("verdict") == "duplicate" else None
     referenced = {int(number) for number in ISSUE_REFERENCE.findall(reply)}

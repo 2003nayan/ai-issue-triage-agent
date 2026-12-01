@@ -1,6 +1,6 @@
 """Cover the queued demo flow with a real database and fake search and LLM."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -121,3 +121,12 @@ def test_stale_running_jobs_are_requeued(client, pool):
 
 def test_unknown_job_is_404(client):
     assert client.get("/api/demo/jobs/00000000-0000-0000-0000-000000000000").status_code == 404
+
+
+def test_database_cache_forgets_rejected_responses(pool):
+    complete = Mock(side_effect=[{"answer": 1}, {"answer": 2}])
+    cached = DatabaseCache(pool).wrap(complete, "model", "v1")
+    assert cached([], {}) == {"answer": 1}
+    assert cached([], {}) == {"answer": 1}
+    cached.forget([], {})
+    assert cached([], {}) == {"answer": 2}

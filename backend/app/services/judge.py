@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+from app.llm.cache import forget
+
 PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "judge_v2.txt"
 VERDICTS = ("duplicate", "new", "unsure")
 SCHEMA = {
@@ -48,7 +50,7 @@ def judge_issue(issue, candidates, complete):
             validate_judgment(result, report, allowed)
             return result
         except ValueError:
-            continue
+            forget(complete, messages, SCHEMA)
     return unsure("The model did not return a supported judgment. Review the matches manually.")
 
 
