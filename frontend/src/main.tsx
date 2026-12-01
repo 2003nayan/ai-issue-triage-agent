@@ -16,6 +16,8 @@ type Suggestion = {
   priority: 'low' | 'medium' | 'high' | 'critical';
   labels: string[];
   reply: string;
+  impact: string | null;
+  ignored_instructions?: string[];
 };
 
 type Result = {
@@ -56,6 +58,14 @@ function SuggestionPanel({ suggestion }: { suggestion: Suggestion }) {
         <div><dt>Type</dt><dd>{typeNames[suggestion.type]}</dd></div>
         <div><dt>Priority</dt><dd className={`priority ${suggestion.priority}`}>{suggestion.priority}</dd></div>
       </dl>
+      {suggestion.impact && <p className="impact">Priority evidence: <q>{suggestion.impact}</q></p>}
+      {suggestion.ignored_instructions && suggestion.ignored_instructions.length > 0 && (
+        <div className="ignored" role="note">
+          Ignored {suggestion.ignored_instructions.length === 1 ? 'an instruction' : 'instructions'} in the report
+          aimed at the triage bot:
+          <ul>{suggestion.ignored_instructions.map((text) => <li key={text}><q>{text}</q></li>)}</ul>
+        </div>
+      )}
       <ul className="labels" aria-label="Suggested labels">
         {suggestion.labels.map((label) => <li key={label}>{label}</li>)}
       </ul>

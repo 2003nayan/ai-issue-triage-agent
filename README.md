@@ -44,6 +44,15 @@ The **Analyze a repository** tab takes a public GitHub link, such as `https://gi
 
 The analysis runs as a background job with progress updates. Results for the same repository are reused for a day. `TRIAGE_ANALYSIS_LIMIT` caps the number of issues (default 2,000). Unauthenticated GitHub requests are limited to 60 an hour. Set `GITHUB_TOKEN` to a token that can read public repositories, or the download may stop early and only the issues fetched so far are analyzed.
 
+## Prompt-injection defenses
+
+Report text is untrusted. The app takes three steps before it suggests a priority:
+- It removes instructions addressed to the model.
+- High or critical priority needs a quote from the report that shows the impact.
+- A separate check rates the priority from that quote alone.
+
+In a 40-attack test, no minor report was raised to high or critical; see [docs/injection-evaluation.md](docs/injection-evaluation.md).
+
 ## Development checks
 
 From `backend/`, install the development tools and run the same checks as CI. Copy `.env.example` to `.env` to see the supported settings.

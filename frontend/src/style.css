@@ -100,6 +100,9 @@ li span { display: inline-block; margin-right: .55rem; font-size: .875rem; font-
 .suggestion dt { color: #4e5b51; font-size: .875rem; }
 .suggestion dd { margin: 0; font-weight: 650; text-transform: capitalize; }
 .priority.high, .priority.critical { color: #8a2f1d; }
+.impact { margin: 0; color: #4e5b51; font-size: .875rem; }
+.ignored { border-left: 3px solid #b7791f; background: #fff8e8; padding: .5rem .75rem; font-size: .875rem; }
+.ignored ul { margin: .25rem 0 0; padding-left: 1.1rem; }
 .labels { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; }
 .labels li { border: 1px solid #cfdccb; border-radius: 999px; background: #f2f7ef; padding: .12rem .6rem; font-size: .82rem; font-weight: 600; color: #295332; }
 .reply { min-height: 8rem; }
