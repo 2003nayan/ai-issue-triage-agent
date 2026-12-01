@@ -10,14 +10,57 @@ type Judgment = {
   candidate_quote: string | null;
 };
 
+type Suggestion = {
+  type: 'bug' | 'feature' | 'question' | 'docs' | 'unclear';
+  priority: 'low' | 'medium' | 'high' | 'critical';
+  labels: string[];
+  reply: string;
+};
+
 type Result = {
   matches: { number: number; title: string }[];
   judgment: Judgment;
   judge_available: boolean;
+  suggestion: Suggestion | null;
 };
 
 const verdictNames = { duplicate: 'Likely duplicate', new: 'No duplicate identified', unsure: 'Unsure' };
+const typeNames = { bug: 'Bug', feature: 'Feature request', question: 'Question', docs: 'Documentation', unclear: 'Unclear' };
 const issueUrl = (number: number) => `https://github.com/microsoft/vscode/issues/${number}`;
+
+function SuggestionPanel({ suggestion }: { suggestion: Suggestion }) {
+  const [reply, setReply] = useState(suggestion.reply);
+  const [copied, setCopied] = useState(false);
+
+  async function copyReply() {
+    try {
+      await navigator.clipboard.writeText(reply);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="suggestion">
+      <h3>Suggested triage</h3>
+      <dl>
+        <div><dt>Type</dt><dd>{typeNames[suggestion.type]}</dd></div>
+        <div><dt>Priority</dt><dd className={`priority ${suggestion.priority}`}>{suggestion.priority}</dd></div>
+      </dl>
+      <ul className="labels" aria-label="Suggested labels">
+        {suggestion.labels.map((label) => <li key={label}>{label}</li>)}
+      </ul>
+      <label htmlFor="reply">Draft reply</label>
+      <textarea id="reply" className="reply" value={reply} onChange={(event) => setReply(event.target.value)} />
+      <div className="reply-actions">
+        <button type="button" className="example" onClick={copyReply}>{copied ? 'Copied' : 'Copy reply'}</button>
+        <span>Nothing is posted automatically. Edit the reply before using it.</span>
+      </div>
+    </div>
+  );
+}
 
 function App() {
   const [title, setTitle] = useState('');
@@ -99,6 +142,7 @@ function App() {
               <p>Submitted report</p><blockquote>{result.judgment.issue_quote}</blockquote>
               <p>Older issue</p><blockquote>{result.judgment.candidate_quote}</blockquote>
             </div>}
+            {result.suggestion && <SuggestionPanel key={result.suggestion.reply} suggestion={result.suggestion} />}
             {result.matches.length > 0 && <div className="matches">
               <h3>Similar issues</h3>
               <ul>{result.matches.map(({ number, title: matchTitle }) => <li key={number}>
