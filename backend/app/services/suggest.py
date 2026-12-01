@@ -32,7 +32,9 @@ SCHEMA = {
     "additionalProperties": False,
 }
 ISSUE_REFERENCE = re.compile(r"#(\d+)")
-LINK_PATTERN = re.compile(r"https?://|www\.|\]\s*[(\[]|^\s*\[[^\]]+\]:|<[a-z/!]", re.IGNORECASE | re.MULTILINE)
+LINK_PATTERN = re.compile(
+    r"https?://|www\.|\]\s*[(\[]|^\s*\[[^\]]+\]:|<!--|</?[a-z][a-z0-9-]*(\s[^<>]*)?/?>", re.IGNORECASE | re.MULTILINE
+)
 
 
 def suggest_triage(report, judgment, candidates, complete):

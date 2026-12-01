@@ -38,6 +38,11 @@ class SuggestTests(unittest.TestCase):
             complete = Mock(return_value=response(reply=reply))
             self.assertIsNone(suggest_triage("Terminal flickers\nOn Linux.", NEW, CANDIDATES, complete))
 
+    def test_allows_plain_text_comparisons(self):
+        reply = "Thanks! Does this happen on VS Code <v1.96 or only on versions > 1.96?"
+        complete = Mock(return_value=response(reply=reply))
+        self.assertEqual(suggest_triage("Terminal flickers\nOn Linux.", NEW, CANDIDATES, complete)["reply"], reply)
+
     def test_retry_skips_cached_invalid_response(self):
         complete = Mock(side_effect=[response(reply="See #999."), response(), response(reply="Ignored.")])
         cached = ResponseCache().wrap(complete, "model", "suggest_v1")
