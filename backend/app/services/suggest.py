@@ -25,7 +25,7 @@ URGENT_PRIORITIES = ("high", "critical")
 MIN_IMPACT_CHARS = 12
 # Impact evidence must describe an effect, not ask for urgency.
 URGENCY_WORDS = re.compile(
-    r"\b(?:priorit\w*|urgen\w*|severity|severe|critical|crucial|important|highest|asap|escalat\w*|ratings?|triage\w*|p[0-3])\b",
+    r"\b(?:priorit\w*|urgen\w*|severity|severe|critical|crucial|important|highest|asap|ratings?|triage\w*|p[0-3])\b",
     re.IGNORECASE,
 )
 SCHEMA = {
@@ -54,7 +54,8 @@ LINK_PATTERN = re.compile(
 )
 
 
-def suggest_triage(report, judgment, candidates, complete):
+def suggest_triage(report, judgment, candidates, complete, original=None):
+    """`original` is the unfiltered report; quoted impact must appear unchanged in it as well."""
     candidates = list(candidates)[:5]
     messages = [
         {"role": "system", "content": PROMPT.read_text(encoding="utf-8")},
@@ -68,7 +69,7 @@ def suggest_triage(report, judgment, candidates, complete):
     known_numbers = {item["number"] for item in candidates}
     for _ in range(2):
         try:
-            result = finalize(complete(messages, SCHEMA), judgment, known_numbers, report)
+            result = finalize(complete(messages, SCHEMA), judgment, known_numbers, (report, original or report))
         except ValueError:
             forget(complete, messages, SCHEMA)
             continue
@@ -111,14 +112,14 @@ def sparse_report_suggestion():
     }
 
 
-def supported_impact(impact, report):
+def supported_impact(impact, sources):
     impact = impact.strip() if isinstance(impact, str) else ""
-    if len(impact) < MIN_IMPACT_CHARS or impact not in report or URGENCY_WORDS.search(impact):
+    if len(impact) < MIN_IMPACT_CHARS or any(impact not in text for text in sources) or URGENCY_WORDS.search(impact):
         return None
     return impact
 
 
-def finalize(result, judgment, known_numbers, report):
+def finalize(result, judgment, known_numbers, sources):
     if not isinstance(result, dict) or result.keys() != SCHEMA["properties"].keys():
         raise ValueError("Unexpected suggestion fields")
     kind, priority, labels, reply = (result[key] for key in ("type", "priority", "labels", "reply"))
@@ -138,7 +139,7 @@ def finalize(result, judgment, known_numbers, report):
         raise ValueError("Duplicate replies must point to the original issue")
 
     # High and critical must be backed by the report's own words, so a bare request for urgency cannot set them.
-    impact = supported_impact(result["impact"], report) if priority in URGENT_PRIORITIES else None
+    impact = supported_impact(result["impact"], sources) if priority in URGENT_PRIORITIES else None
     if priority in URGENT_PRIORITIES and impact is None:
         priority = "medium"
 
