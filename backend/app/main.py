@@ -48,6 +48,8 @@ def run_analysis(app, job, api_key):
     except github.GitHubError as error:
         raise JobFailed(str(error)) from error
     if not issues:
+        if limited:
+            raise JobFailed("The newest entries in this repository are all pull requests, so no issues were found to analyze.")
         raise JobFailed("This repository has no issues to analyze.")
     complete = None
     if api_key:

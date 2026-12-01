@@ -46,6 +46,15 @@ def test_fetch_issues_skips_pull_requests_and_follows_pages():
     assert (skipped, limited, seen) == (1, False, [2, 3])
 
 
+def test_page_budget_spent_on_pull_requests_marks_result_limited():
+    def fake_get(url, token):
+        return [item(number, pull=True) for number in range(100)], '<https://api.github.com/next>; rel="next"'
+
+    with patch.object(github, "get", fake_get):
+        issues, skipped, limited = github.fetch_issues("o/r", 100)
+    assert (issues, skipped, limited) == ([], 600, True)
+
+
 def test_rate_limit_after_first_page_keeps_partial_results():
     calls = []
 

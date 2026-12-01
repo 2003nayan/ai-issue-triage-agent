@@ -94,4 +94,4 @@ def fetch_issues(name, limit, token=None, on_page=None):
         next_page = NEXT_PAGE.search(links)
         url = next_page[1] if next_page else None
         pages_left -= 1
-    return issues, skipped, False
+    return issues, skipped, bool(url) and len(issues) < limit
