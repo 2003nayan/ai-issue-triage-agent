@@ -31,9 +31,20 @@ class SuggestTests(unittest.TestCase):
         self.assertEqual(complete.call_count, 2)
 
     def test_rejects_unknown_issue_numbers_and_links(self):
-        for reply in ("See #999 for details.", "See https://example.com for a fix."):
+        for reply in (
+            "See #999 for details.", "See https://example.com for a fix.", "See [the fix](../pull/1).",
+            "See [the fix][1].\n\n[1]: ../pull/1", "See <a href='/x'>this</a>.",
+        ):
             complete = Mock(return_value=response(reply=reply))
             self.assertIsNone(suggest_triage("Terminal flickers\nOn Linux.", NEW, CANDIDATES, complete))
+
+    def test_retry_skips_cached_invalid_response(self):
+        complete = Mock(side_effect=[response(reply="See #999."), response(), response(reply="Ignored.")])
+        cached = ResponseCache().wrap(complete, "model", "suggest_v1")
+        for _ in range(2):
+            result = suggest_triage("Terminal flickers\nOn Linux.", NEW, CANDIDATES, cached)
+            self.assertEqual(result["reply"], "Thanks for the report.")
+        self.assertEqual(complete.call_count, 2)
 
     def test_rejects_labels_outside_allowed_list(self):
         complete = Mock(side_effect=[response(labels=["urgent"]), response(labels=["editor", "git", "search", "chat"])])
