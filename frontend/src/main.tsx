@@ -86,13 +86,14 @@ function App() {
           <button type="button" aria-pressed={view === 'repo'} onClick={() => show('repo')}>Analyze a repository</button>
         </nav>
       </header>
-      {view === 'issue' ? <IssueCheck /> : <>
+      <div hidden={view !== 'issue'}><IssueCheck /></div>
+      <div hidden={view !== 'repo'}>
         <div className="intro">
           <h1>Find repeated issues</h1>
           <p>Enter a public GitHub repository to group issues that report the same problem.</p>
         </div>
         <div className="analysis-layout"><RepoAnalysis /></div>
-      </>}
+      </div>
     </main>
   );
 }
