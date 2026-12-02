@@ -44,6 +44,18 @@ The **Analyze a repository** tab takes a public GitHub link, such as `https://gi
 
 The analysis runs as a background job with progress updates. Results for the same repository are reused for a day. `TRIAGE_ANALYSIS_LIMIT` caps the number of issues (default 2,000). Unauthenticated GitHub requests are limited to 60 an hour. Set `GITHUB_TOKEN` to a token that can read public repositories, or the download may stop early and only the issues fetched so far are analyzed.
 
+## Sandbox review queue
+
+New issues in a sandbox repository are triaged automatically, and nothing is posted until a maintainer approves it.
+
+1. Create a test repository and a fine-grained token limited to it, with **Issues: Read and write**.
+2. Set `TRIAGE_SANDBOX_REPO`, `SANDBOX_GITHUB_TOKEN`, and a long random `TRIAGE_ADMIN_TOKEN`.
+3. Open the **Review queue** tab and enter the admin token. Edit the reply and labels, then choose **Approve and post** or **Reject**.
+
+Issues arrive in two ways. A webhook at `POST /webhooks/github` (`issues` events, signed with `GITHUB_WEBHOOK_SECRET`) queues them immediately; repeated deliveries are ignored. A sync also checks the open issues every `TRIAGE_SYNC_MINUTES` (default 5) and on startup, so issues opened while a free-tier server was asleep are not missed. Each issue is triaged once.
+
+Similar issues come from the corpus repository, so posted replies write them as `microsoft/vscode#123` code text. GitHub then neither links them to sandbox issues nor notifies the real project.
+
 ## Prompt-injection defenses
 
 Report text is untrusted. The app takes three steps before it suggests a priority:

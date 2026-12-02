@@ -151,3 +151,16 @@ li span { display: inline-block; margin-right: .55rem; font-size: .875rem; font-
   .stats { grid-template-columns: repeat(2, 1fr); }
 }
 .groups > li.low-detail { background: #fafbf8; border-style: dashed; }
+.run { display: grid; gap: .7rem; }
+.run.approved, .run.rejected { background: #fafbf8; }
+.run-status { flex: none; border-radius: 999px; padding: .1rem .6rem; font-size: .78rem; font-weight: 650; background: #eef1ea; color: #3d4a40; }
+.run-status.pending { background: #fff3d6; color: #7a5212; }
+.run-status.approved { background: #ebf4dd; color: #3c5a24; }
+.run-status.failed, .run-status.rejected { background: #f7e6e1; color: #8a2f1d; }
+.review { display: grid; gap: .5rem; }
+.label-picker { display: flex; flex-wrap: wrap; gap: .35rem; border: 0; margin: 0; padding: 0; }
+.label-picker legend { font-weight: 650; font-size: .9rem; margin-bottom: .35rem; }
+.label-picker label { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid #cfdccb; border-radius: 999px; padding: .12rem .6rem; font-size: .82rem; font-weight: 600; color: #3d4a40; }
+.label-picker label.on { background: #305338; border-color: #305338; color: #fff; }
+.label-picker input { width: auto; margin: 0; }
+code { font-size: .85em; background: #f0f2ec; border-radius: 4px; padding: 0 .25rem; }
