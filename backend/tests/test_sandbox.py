@@ -170,8 +170,13 @@ def test_retry_after_a_lost_response_reuses_the_posted_comment(client, pool):
     with patch("app.services.sandbox.add_labels"), patch("app.services.sandbox.find_comment", return_value=None), \
             patch("app.services.sandbox.post_comment", side_effect=github.GitHubError("Could not reach GitHub.")):
         assert client.post(url, headers=ADMIN, json={"reply": "Thanks"}).status_code == 502
-    posted = [{"body": "Thanks" + sandbox.run_marker(run["run_id"]), "html_url": "https://github.com/c/9"}]
-    with patch("app.services.sandbox.add_labels"), patch("app.services.github.get", return_value=(posted, "")), \
+    marker = sandbox.run_marker(run["run_id"])
+    comments = [
+        {"user": {"login": "intruder"}, "body": marker, "html_url": "https://github.com/c/8"},
+        {"user": {"login": "maintainer"}, "body": "Thanks" + marker, "html_url": "https://github.com/c/9"},
+    ]
+    responses = [({"login": "maintainer"}, ""), (comments, "")]
+    with patch("app.services.sandbox.add_labels"), patch("app.services.github.get", side_effect=responses), \
             patch("app.services.sandbox.post_comment") as post_comment:
         assert client.post(url, headers=ADMIN, json={"reply": "Thanks"}).json()["posted"]["comment_url"].endswith("/9")
     post_comment.assert_not_called()

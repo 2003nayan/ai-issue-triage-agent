@@ -76,12 +76,16 @@ def comment_body(reply, corpus_repo, run_id):
 
 
 def find_comment(repo, number, run_id, token):
-    """Return the URL of a comment already posted for this run, for example before a response timed out."""
+    """Return the URL of a comment already posted for this run, for example before a response timed out.
+
+    Only the token's own comments count, so a commenter who copies the marker cannot pose as the posted reply.
+    """
+    login = github.get(f"{github.API}/user", token)[0]["login"]
     url = f"{github.API}/repos/{repo}/issues/{number}/comments?per_page=100"
     for _ in range(MAX_SYNC_PAGES):
         items, links = github.get(url, token)
         for item in items:
-            if run_marker(run_id) in (item.get("body") or ""):
+            if (item.get("user") or {}).get("login") == login and run_marker(run_id) in (item.get("body") or ""):
                 return item["html_url"]
         next_page = github.NEXT_PAGE.search(links)
         if not next_page:
