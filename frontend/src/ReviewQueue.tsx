@@ -84,6 +84,12 @@ function RunCard({ run, queue, token, onChange }: { run: Run; queue: Queue; toke
         {run.result.judgment.duplicate_of !== null &&
           <a href={corpusUrl(run.result.judgment.duplicate_of)}>{queue.corpus_repo}#{run.result.judgment.duplicate_of}</a>}
       </div>}
+      {run.result && run.result.matches.length > 0 && <div className="matches">
+        <h3>Similar issues</h3>
+        <ul>{run.result.matches.map(({ number, title }) => <li key={number}>
+          <a href={corpusUrl(number)}><span>{queue.corpus_repo}#{number}</span>{title}</a>
+        </li>)}</ul>
+      </div>}
       {suggestion && <p className="note">
         Suggested {suggestion.type}, <span className={`priority ${suggestion.priority}`}>{suggestion.priority}</span> priority
         {suggestion.impact && <> because <q>{suggestion.impact}</q></>}
