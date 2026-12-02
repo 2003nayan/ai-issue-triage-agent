@@ -72,7 +72,9 @@ def run_marker(run_id):
 
 def comment_body(reply, corpus_repo, run_id):
     """Write corpus issues as code, so GitHub neither links them to sandbox issues nor notifies the corpus repo."""
-    return CORPUS_REFERENCE.sub(lambda match: f"`{corpus_repo}#{match[1]}`", reply.strip()) + FOOTER + run_marker(run_id)
+    qualified = re.compile(rf"(?<![\w/`#.-]){re.escape(corpus_repo)}#(\d+)\b", re.IGNORECASE)
+    reply = qualified.sub(lambda match: f"`{corpus_repo}#{match[1]}`", reply.strip())
+    return CORPUS_REFERENCE.sub(lambda match: f"`{corpus_repo}#{match[1]}`", reply) + FOOTER + run_marker(run_id)
 
 
 def find_comment(repo, number, run_id, token):
