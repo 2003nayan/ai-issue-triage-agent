@@ -14,16 +14,16 @@ class RateLimitError(RuntimeError):
         super().__init__(f"Groq rate limit reached. Retry after {retry_after} seconds.")
 
 
-def complete(api_key, messages, schema):
+def complete(api_key, messages, schema, *, model=MODEL, name="duplicate_judgment"):
     payload = {
-        "model": MODEL,
+        "model": model,
         "messages": messages,
         "temperature": 0,
         "reasoning_effort": "low",
         "max_completion_tokens": 1024,
         "response_format": {
             "type": "json_schema",
-            "json_schema": {"name": "duplicate_judgment", "strict": True, "schema": schema},
+            "json_schema": {"name": name, "strict": True, "schema": schema},
         },
     }
     request = Request(
@@ -53,4 +53,4 @@ def complete(api_key, messages, schema):
             raise ValueError("Incomplete Groq completion")
         return json.loads(choice["message"]["content"])
     except (KeyError, IndexError, TypeError, ValueError) as error:
-        raise ValueError("Groq did not return a complete judgment.") from error
+        raise ValueError("Groq did not return a complete response.") from error
