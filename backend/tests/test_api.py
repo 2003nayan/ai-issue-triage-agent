@@ -226,3 +226,19 @@ def test_repository_analysis_rejects_other_urls(client):
     response = client.post("/api/analyses", json={"repo_url": "https://gitlab.com/a/b"})
     assert response.status_code == 422
     assert client.get("/api/analyses/00000000-0000-0000-0000-000000000000").status_code == 404
+
+
+def test_demo_limits_each_visitor_per_hour(client):
+    with patch.dict(main.QUOTAS, {"demo": (2, 100)}):
+        codes = [client.post("/api/demo/triage", json=REPORT).status_code for _ in range(3)]
+        other = client.post("/api/demo/triage", json=REPORT, headers={"X-Forwarded-For": "203.0.113.9"})
+    assert codes == [202, 202, 429]
+    assert other.status_code == 202
+
+
+def test_demo_stops_at_the_daily_limit_for_everyone(client):
+    with patch.dict(main.QUOTAS, {"demo": (100, 1)}):
+        first = client.post("/api/demo/triage", json=REPORT, headers={"X-Forwarded-For": "203.0.113.1"})
+        second = client.post("/api/demo/triage", json=REPORT, headers={"X-Forwarded-For": "203.0.113.2"})
+    assert (first.status_code, second.status_code) == (202, 429)
+    assert "today" in second.json()["detail"]

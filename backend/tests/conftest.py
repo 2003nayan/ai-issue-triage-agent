@@ -19,3 +19,10 @@ def pool():
     pool = create_pool(TEST_DATABASE_URL, max_size=2)
     yield pool
     pool.close()
+
+
+@pytest.fixture(autouse=True)
+def reset_visitor_limits():
+    from app import main
+
+    main.visitors.recent.clear()

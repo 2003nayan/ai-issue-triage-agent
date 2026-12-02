@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: ai-issue-triage-agent
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: TRIAGE_SANDBOX_REPO
+        value: 2003nayan/triage-sandbox
+      - key: SANDBOX_GITHUB_TOKEN
+        sync: false
+      - key: TRIAGE_ADMIN_TOKEN
+        generateValue: true
+      - key: GITHUB_WEBHOOK_SECRET
+        generateValue: true
