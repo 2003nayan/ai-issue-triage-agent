@@ -95,6 +95,23 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "unsure")
         self.assertIsNone(result["duplicate_of"])
 
+    def test_retry_tells_model_why_quotes_were_rejected(self):
+        joined = {
+            "verdict": "duplicate", "duplicate_of": 1, "reason": "Same 413 error.",
+            "issue_quote": "status 413\nGot 413", "candidate_quote": "status 413\nGot 413",
+        }
+        exact = {**joined, "issue_quote": "status 413", "candidate_quote": "status 413"}
+        complete = Mock(side_effect=[joined, exact])
+        result = judge_issue(
+            {"number": 2, "report": "Index fails\n10:01 status 413\n10:02 Got 413"},
+            [{"number": 1, "report": "status 413 body: too large\n10:00 Got 413"}],
+            complete,
+        )
+        self.assertEqual(result, exact)
+        retry_messages = complete.call_args_list[1].args[0]
+        self.assertEqual(retry_messages[-2]["role"], "assistant")
+        self.assertIn("exact evidence", retry_messages[-1]["content"])
+
     def test_no_matches_skips_model_call(self):
         complete = Mock()
         self.assertEqual(judge_issue({"number": 1, "report": "Login fails\nHTTP 500 after sign-in."}, [], complete)["verdict"], "unsure")

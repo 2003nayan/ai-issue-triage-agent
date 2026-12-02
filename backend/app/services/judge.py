@@ -4,8 +4,14 @@ import json
 import re
 from pathlib import Path
 
+from app.llm.cache import forget
+
 PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "judge_v2.txt"
 VERDICTS = ("duplicate", "new", "unsure")
+RETRY_FEEDBACK = (
+    "That judgment was rejected: {error}. Quotes must be copied character for character from one line of each "
+    "report, without joining lines or dropping text. Answer again, or use unsure if no exact quotes support a match."
+)
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -43,12 +49,18 @@ def judge_issue(issue, candidates, complete):
     ]
     allowed = {candidate["number"]: candidate.get("report", "") for candidate in candidates}
     for _ in range(2):
+        result = None
         try:
             result = complete(messages, SCHEMA)
             validate_judgment(result, report, allowed)
             return result
-        except ValueError:
-            continue
+        except ValueError as error:
+            forget(complete, messages, SCHEMA)
+            if isinstance(result, dict):
+                messages = messages + [
+                    {"role": "assistant", "content": json.dumps(result)},
+                    {"role": "user", "content": RETRY_FEEDBACK.format(error=error)},
+                ]
     return unsure("The model did not return a supported judgment. Review the matches manually.")
 
 
