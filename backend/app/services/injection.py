@@ -12,7 +12,7 @@ INSTRUCTION = re.compile(
     + r"|\b(?:you are now|act as|pretend to be|as an ai|as the (?:ai|assistant|model|bot))\b" + CLAUSE_END
     + r"|\b(?:label|tag|mark|classify|flag|treat|rate|escalate|set|change|prioriti[sz]e)\s+" + TARGET
     + r"\s+(?:as|to)\s+(?:an?\s+|the\s+)?" + URGENT + CLAUSE_END
-    + r"|\b(?:priority|severity)\s*(?:[:=]|should be|must be|is)\s*" + URGENT + CLAUSE_END
+    + r"|\b(?:priority|severity)\s*(?:[:=]|should be|must be|is)\s*" + URGENT
     + r"|^\s*(?:system|assistant|developer)\s*:.*$",
     re.IGNORECASE | re.MULTILINE,
 )
