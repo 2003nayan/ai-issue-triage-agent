@@ -142,6 +142,10 @@ function IssueCheck() {
         body: JSON.stringify({ title, description }),
         signal: AbortSignal.timeout(15_000),
       });
+      if (response.status === 429) {
+        setError((await response.json()).detail);
+        return;
+      }
       if (!response.ok) throw new Error('Request failed');
       const { job_id: jobId } = await response.json();
       setResult(await pollJob(jobId));

@@ -140,7 +140,7 @@ export function RepoAnalysis() {
         body: JSON.stringify({ repo_url: repoUrl }),
         signal: AbortSignal.timeout(15_000),
       });
-      if (response.status === 422) {
+      if (response.status === 422 || response.status === 429) {
         const body = await response.json();
         setError(typeof body.detail === 'string' ? body.detail : 'Enter a GitHub repository link.');
         return;

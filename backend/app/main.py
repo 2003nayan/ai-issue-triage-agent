@@ -4,10 +4,12 @@ import hmac
 import json
 import logging
 import os
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -29,6 +31,14 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 CORPUS_REPO = os.environ.get("TRIAGE_CORPUS_REPO", "microsoft/vscode")
 ANALYSIS_LIMIT = int(os.environ.get("TRIAGE_ANALYSIS_LIMIT", "2000"))
 ANALYSIS_REUSE = "1 day"
+# Public-demo quotas: (new jobs per visitor per hour, new jobs per day for everyone). The daily cap keeps
+# a busy day inside Groq's free tier even if a visitor spoofs X-Forwarded-For to dodge the hourly cap.
+QUOTAS = {
+    "demo": (int(os.environ.get("TRIAGE_DEMO_HOURLY", "20")), int(os.environ.get("TRIAGE_DEMO_DAILY", "300"))),
+    "analysis": (
+        int(os.environ.get("TRIAGE_ANALYSIS_HOURLY", "3")), int(os.environ.get("TRIAGE_ANALYSIS_DAILY", "10"))
+    ),
+}
 SANDBOX_REPO = os.environ.get("TRIAGE_SANDBOX_REPO")
 SYNC_MINUTES = float(os.environ.get("TRIAGE_SYNC_MINUTES", "5"))
 # GitHub caps webhook payloads at 25 MB; issue events are far smaller.
@@ -172,6 +182,46 @@ class Report(BaseModel):
         return title
 
 
+class VisitorLimiter:
+    def __init__(self):
+        self.recent = defaultdict(deque)
+        self.lock = Lock()
+
+    def allow(self, key, limit, window=3600):
+        now = time.monotonic()
+        with self.lock:
+            stamps = self.recent[key]
+            while stamps and stamps[0] <= now - window:
+                stamps.popleft()
+            if not stamps:
+                del self.recent[key]
+            if len(stamps) >= limit:
+                return False
+            self.recent[key].append(now)
+            return True
+
+
+visitors = VisitorLimiter()
+
+
+def client_ip(request):
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def check_quota(connection, request, kind):
+    hourly, daily = QUOTAS[kind]
+    today = connection.execute(
+        "select count(*) as n from jobs where kind = %s and created_at > now() - interval '1 day'", (kind,)
+    ).fetchone()["n"]
+    if today >= daily:
+        raise HTTPException(status_code=429, detail="The demo has reached today's limit. Please try again tomorrow.")
+    if not visitors.allow((kind, client_ip(request)), hourly):
+        raise HTTPException(status_code=429, detail="You've reached the hourly limit. Please try again later.")
+
+
 @app.get("/health")
 def health():
     return {"status": "ready"}
@@ -182,6 +232,7 @@ def queue_triage(issue: Report, request: Request):
     description = NOISE.sub(" ", issue.description).strip()
     report = f"{issue.title}\n{description}"
     with request.app.state.pool.connection() as connection:
+        check_quota(connection, request, "demo")
         row = connection.execute(
             "insert into jobs (kind, input) values ('demo', %s) returning id", (Jsonb({"report": report}),)
         ).fetchone()
@@ -237,6 +288,7 @@ def queue_analysis(body: AnalysisRequest, request: Request):
         ).fetchone()
         if existing:
             return {"job_id": str(existing["id"]), "status": existing["status"], "repo": repo, "reused": True}
+        check_quota(connection, request, "analysis")
         row = connection.execute(
             "insert into jobs (kind, input) values ('analysis', %s) returning id", (Jsonb({"repo": repo}),)
         ).fetchone()

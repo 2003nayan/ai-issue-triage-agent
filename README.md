@@ -65,6 +65,19 @@ Report text is untrusted. The app takes three steps before it suggests a priorit
 
 In a 40-attack test, no minor report was raised to high or critical; see [docs/injection-evaluation.md](docs/injection-evaluation.md).
 
+## Deploy for free (Render + Neon)
+
+The `Dockerfile` builds the frontend, installs the API, and bakes the embedding model into the image. One free Render web service serves both the site and the API. The container uses about 250 MB of the 512 MB free-tier memory.
+
+1. **Database:** create a free [Neon](https://neon.tech) project and copy its connection string. Load the VS Code index into it from a machine that has `backend/data/vscode-index.npz`:
+   ```bash
+   cd backend && DATABASE_URL='postgresql://…neon.tech/neondb?sslmode=require' python -m scripts.load_index data/vscode-index.npz
+   ```
+2. **Web service:** in Render, choose **New → Blueprint** and select this repository. `render.yaml` creates the service and generates `TRIAGE_ADMIN_TOKEN` and `GITHUB_WEBHOOK_SECRET`. Enter `DATABASE_URL`, `GROQ_API_KEY`, `GITHUB_TOKEN` (read-only, for repository analysis) and `SANDBOX_GITHUB_TOKEN` when prompted.
+3. **Webhook (optional):** in the sandbox repository, go to Settings → Webhooks and add `https://<service>.onrender.com/webhooks/github`. Use content type `application/json`, the generated `GITHUB_WEBHOOK_SECRET`, and the **Issues** event. Without it, the sync finds new issues within `TRIAGE_SYNC_MINUTES`.
+
+Free Render services sleep after 15 idle minutes, and the first request then takes about a minute. To protect the free Groq quota, each visitor can queue 20 issue checks and 3 new repository analyses an hour. The whole demo is capped at 300 checks and 10 analyses a day (`TRIAGE_DEMO_HOURLY`, `TRIAGE_DEMO_DAILY`, `TRIAGE_ANALYSIS_HOURLY`, `TRIAGE_ANALYSIS_DAILY`). The hourly limit trusts the `X-Forwarded-For` header, so the daily cap is the hard limit.
+
 ## Development checks
 
 From `backend/`, install the development tools and run the same checks as CI. Copy `.env.example` to `.env` to see the supported settings.
