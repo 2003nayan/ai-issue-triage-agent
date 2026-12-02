@@ -213,6 +213,8 @@ def client_ip(request):
 
 def check_quota(connection, request, kind):
     hourly, daily = QUOTAS[kind]
+    # Held until the caller's insert commits, so overlapping requests cannot both take the last slot.
+    connection.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"quota:{kind}",))
     today = connection.execute(
         "select count(*) as n from jobs where kind = %s and created_at > now() - interval '1 day'", (kind,)
     ).fetchone()["n"]
