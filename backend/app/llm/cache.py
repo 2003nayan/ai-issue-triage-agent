@@ -5,6 +5,8 @@ import json
 from collections import OrderedDict
 from threading import Lock
 
+from psycopg.types.json import Jsonb
+
 
 def cache_key(model, prompt_version, messages, schema):
     payload = json.dumps([model, prompt_version, messages, schema], sort_keys=True)
@@ -52,3 +54,24 @@ class ResponseCache:
 
         cached.forget = lambda messages, schema: self.delete(cache_key(model, prompt_version, messages, schema))
         return cached
+
+
+class DatabaseCache(ResponseCache):
+    def __init__(self, pool):
+        self.pool = pool
+
+    def get(self, key):
+        with self.pool.connection() as connection:
+            row = connection.execute("select response from llm_cache where key = %s", (key,)).fetchone()
+        return row["response"] if row else None
+
+    def put(self, key, value):
+        with self.pool.connection() as connection:
+            connection.execute(
+                "insert into llm_cache (key, response) values (%s, %s) on conflict (key) do nothing",
+                (key, Jsonb(value)),
+            )
+
+    def delete(self, key):
+        with self.pool.connection() as connection:
+            connection.execute("delete from llm_cache where key = %s", (key,))

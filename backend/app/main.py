@@ -1,36 +1,53 @@
-"""Local paste-an-issue demo API."""
+"""Issue triage API: queue pasted reports and serve results."""
 
 import os
 from contextlib import asynccontextmanager
-from functools import partial
 from pathlib import Path
+from uuid import UUID
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, field_validator
 
-from app.llm.cache import ResponseCache
-from app.llm.groq import MODEL as JUDGE_MODEL
-from app.llm.groq import complete
-from app.services import suggest
-from app.services.demo_search import DemoSearch
-from app.services.judge import PROMPT as JUDGE_PROMPT
-from app.services.judge import judge_issue, sparse_report_judgment, unsure
+from app.db import create_pool, migrate
+from app.llm.cache import DatabaseCache
+from app.services.search import Embedder, IssueSearch
+from app.services.triage import groq_clients, run_triage
+from app.worker import Worker
 from scripts.evaluate import NOISE
 
-DEFAULT_INDEX = Path(__file__).resolve().parents[1] / "data" / "vscode-index.npz"
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+CORPUS_REPO = os.environ.get("TRIAGE_CORPUS_REPO", "microsoft/vscode")
+
+
+def process_job(app, job):
+    if job["kind"] != "demo":
+        raise ValueError(f"Unknown job kind {job['kind']}")
+    api_key = os.environ.get("GROQ_API_KEY")
+    clients = groq_clients(api_key, app.state.cache) if api_key else None
+    return run_triage(job["input"]["report"], app.state.search, clients)
 
 
 @asynccontextmanager
 async def lifespan(app):
-    index = Path(os.environ.get("TRIAGE_INDEX_PATH", DEFAULT_INDEX))
-    app.state.search = DemoSearch(index, os.environ.get("TRIAGE_MODEL_CACHE"))
-    app.state.cache = ResponseCache()
+    url = os.environ["DATABASE_URL"]
+    migrate(url)
+    app.state.pool = create_pool(url)
+    embedder = Embedder(os.environ.get("TRIAGE_MODEL_CACHE"))
+    app.state.search = IssueSearch(app.state.pool, embedder, CORPUS_REPO)
+    app.state.cache = DatabaseCache(app.state.pool)
+    worker = None
+    if os.environ.get("TRIAGE_WORKER", "1") != "0":
+        worker = Worker(app.state.pool, lambda job: process_job(app, job))
+        worker.start()
     yield
+    if worker:
+        worker.stop()
+    app.state.pool.close()
 
 
-app = FastAPI(title="Issue Triage Demo", lifespan=lifespan)
+app = FastAPI(title="Issue Triage", lifespan=lifespan)
 
 
 class Report(BaseModel):
@@ -52,53 +69,37 @@ def health():
     return {"status": "ready"}
 
 
-@app.post("/api/demo/triage")
-def triage(issue: Report, request: Request):
+@app.post("/api/demo/triage", status_code=202)
+def queue_triage(issue: Report, request: Request):
     description = NOISE.sub(" ", issue.description).strip()
     report = f"{issue.title}\n{description}"
-    result = sparse_report_judgment(report)
-    if result is not None:
-        return {
-            "matches": [],
-            "judgment": result,
-            "judge_available": True,
-            "suggestion": suggest.sparse_report_suggestion(),
-        }
+    with request.app.state.pool.connection() as connection:
+        row = connection.execute(
+            "insert into jobs (kind, input) values ('demo', %s) returning id", (Jsonb({"report": report}),)
+        ).fetchone()
+    return {"job_id": str(row["id"]), "status": "queued"}
 
-    candidates = request.app.state.search.search(report)
-    matches = [{"number": item["number"], "title": item["title"]} for item in candidates]
-    api_key = os.environ.get("GROQ_API_KEY")
-    if api_key:
-        cache = request.app.state.cache
-        try:
-            result = judge_issue(
-                {"report": report[:1800]},
-                [{"number": item["number"], "report": item["report"]} for item in candidates],
-                cache.wrap(partial(complete, api_key), JUDGE_MODEL, JUDGE_PROMPT.stem),
-            )
-        except RuntimeError:
-            result = None
-        if result is not None:
-            try:
-                suggestion = suggest.suggest_triage(
-                    report[:1800],
-                    result,
-                    matches,
-                    cache.wrap(
-                        partial(complete, api_key, model=suggest.MODEL, name="triage_suggestion"),
-                        suggest.MODEL,
-                        suggest.PROMPT_VERSION,
-                    ),
-                )
-            except RuntimeError:
-                suggestion = None
-            return {"matches": matches, "judgment": result, "judge_available": True, "suggestion": suggestion}
-    return {
-        "matches": matches,
-        "judgment": unsure("The AI judge is unavailable. You can still review the similar issues."),
-        "judge_available": False,
-        "suggestion": None,
-    }
+
+@app.get("/api/demo/jobs/{job_id}")
+def job_status(job_id: UUID, request: Request):
+    with request.app.state.pool.connection() as connection:
+        job = connection.execute(
+            """
+            select j.status, j.created_at, r.result from jobs j
+            left join triage_runs r on r.job_id = j.id
+            where j.id = %s and j.kind = 'demo'
+            """,
+            (job_id,),
+        ).fetchone()
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        ahead = 0
+        if job["status"] == "queued":
+            ahead = connection.execute(
+                "select count(*) as n from jobs where status in ('queued', 'running') and created_at < %s",
+                (job["created_at"],),
+            ).fetchone()["n"]
+    return {"status": job["status"], "queued_ahead": ahead, "result": job["result"]}
 
 
 if (FRONTEND / "index.html").is_file():
