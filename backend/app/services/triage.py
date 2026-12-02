@@ -4,6 +4,7 @@ from functools import partial
 
 from app.llm import groq
 from app.services import suggest
+from app.services.injection import remove_instructions
 from app.services.judge import PROMPT as JUDGE_PROMPT
 from app.services.judge import judge_issue, sparse_report_judgment, unsure
 
@@ -53,10 +54,13 @@ def run_triage(report, search, clients=None):
         raise
     except RuntimeError:
         return unavailable
+    cleaned, ignored = remove_instructions(report[:REPORT_LIMIT])
     try:
-        suggestion = suggest.suggest_triage(report[:REPORT_LIMIT], judgment, matches, suggest_complete)
+        suggestion = suggest.suggest_triage(cleaned, judgment, matches, suggest_complete, report[:REPORT_LIMIT])
     except groq.RateLimitError:
         raise
     except RuntimeError:
         suggestion = None
+    if suggestion is not None:
+        suggestion["ignored_instructions"] = ignored
     return {"matches": matches, "judgment": judgment, "judge_available": True, "suggestion": suggestion}
