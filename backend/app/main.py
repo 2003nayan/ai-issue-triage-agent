@@ -31,6 +31,8 @@ ANALYSIS_LIMIT = int(os.environ.get("TRIAGE_ANALYSIS_LIMIT", "2000"))
 ANALYSIS_REUSE = "1 day"
 SANDBOX_REPO = os.environ.get("TRIAGE_SANDBOX_REPO")
 SYNC_MINUTES = float(os.environ.get("TRIAGE_SYNC_MINUTES", "5"))
+# GitHub caps webhook payloads at 25 MB; issue events are far smaller.
+MAX_WEBHOOK_BYTES = 1_000_000
 REVIEW_LABELS = sorted({*suggest.AREA_LABELS, *suggest.TYPE_LABELS.values(), "duplicate"})
 log = logging.getLogger(__name__)
 
@@ -286,7 +288,13 @@ def record_delivery_and_queue(pool, delivery, event, payload):
 
 @app.post("/webhooks/github", status_code=202)
 async def github_webhook(request: Request):
-    body = await request.body()
+    if int(request.headers.get("Content-Length") or 0) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(status_code=413, detail="Payload too large")
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_WEBHOOK_BYTES:
+            raise HTTPException(status_code=413, detail="Payload too large")
     secret = os.environ.get("GITHUB_WEBHOOK_SECRET")
     if not sandbox.verify_signature(secret, body, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(status_code=401, detail="Invalid signature")
@@ -320,7 +328,9 @@ def list_runs(request: Request):
               r.posted
             from jobs j left join triage_runs r on r.job_id = j.id
             where j.kind = 'sandbox'
-            order by j.created_at desc, (j.input->>'number')::int desc limit 100
+            order by (j.status <> 'done' or r.review_status = 'pending') desc, j.created_at desc,
+              (j.input->>'number')::int desc
+            limit 100
             """
         ).fetchall()
         synced = connection.execute(

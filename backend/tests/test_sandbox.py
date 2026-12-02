@@ -175,3 +175,18 @@ def test_retry_after_a_lost_response_reuses_the_posted_comment(client, pool):
             patch("app.services.sandbox.post_comment") as post_comment:
         assert client.post(url, headers=ADMIN, json={"reply": "Thanks"}).json()["posted"]["comment_url"].endswith("/9")
     post_comment.assert_not_called()
+
+
+def test_webhook_refuses_oversized_payloads(client):
+    request = signed(opened(body="x" * (main.MAX_WEBHOOK_BYTES + 1)))
+    assert client.post("/webhooks/github", **request).status_code == 413
+
+
+def test_pending_reviews_are_listed_before_reviewed_ones(client, pool):
+    run = pending_run(client, pool)
+    client.post(f"/api/runs/{run['run_id']}/reject", headers=ADMIN)
+    client.post("/webhooks/github", **signed(opened(number=6), delivery="d-2"))
+    with pool.connection() as connection:
+        connection.execute("update jobs set created_at = now() - interval '1 day' where (input->>'number')::int = 6")
+    triage_all(pool)
+    assert [item["number"] for item in client.get("/api/runs", headers=ADMIN).json()["runs"]] == [6, 7]
