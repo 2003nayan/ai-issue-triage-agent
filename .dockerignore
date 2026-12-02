@@ -4,5 +4,5 @@
 **/node_modules
 frontend/dist
 backend/data
-.env
+**/.env
 chat_with_LLM.txt
