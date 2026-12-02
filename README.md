@@ -38,6 +38,12 @@ TRIAGE_MODEL_CACHE=data/model python3 -m uvicorn app.main:app
 
 Submitted reports become rows in the `jobs` table. A background worker in the same process handles one job at a time, waits out Groq rate limits without spending a retry, retries other failures with backoff, and reclaims jobs left running for 10 minutes by a crashed or restarted worker. LLM responses are cached in Postgres by model, prompt version, and input. The first start may download the FastEmbed model into `backend/data/model`.
 
+## Analyze a repository
+
+The **Analyze a repository** tab takes a public GitHub link, such as `https://github.com/microsoft/vscode`. It fetches the newest issues and skips pull requests. Then it embeds each report and groups issues whose cosine similarity to an earlier report is at least 0.90. A score of 0.95 or more is marked near-identical. The earliest report in each group is shown as the likely original. When `GROQ_API_KEY` is set, the 15 largest groups get a one-sentence summary and a check of which members describe the same specific problem. Reports too short to compare are counted separately.
+
+The analysis runs as a background job with progress updates. Results for the same repository are reused for a day. `TRIAGE_ANALYSIS_LIMIT` caps the number of issues (default 2,000). Unauthenticated GitHub requests are limited to 60 an hour. Set `GITHUB_TOKEN` to a token that can read public repositories, or the download may stop early and only the issues fetched so far are analyzed.
+
 ## Development checks
 
 From `backend/`, install the development tools and run the same checks as CI. Copy `.env.example` to `.env` to see the supported settings.
