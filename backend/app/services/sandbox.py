@@ -62,6 +62,8 @@ def send(method, path, token, payload):
         raise github.GitHubError(f"GitHub request failed with HTTP {error.code}.") from None
     except (URLError, TimeoutError) as error:
         raise github.GitHubError("Could not reach GitHub.") from error
+    except ValueError:
+        raise github.GitHubError("GitHub returned an invalid response.") from None
 
 
 def run_marker(run_id):

@@ -53,6 +53,8 @@ def get(url, token):
         raise RuntimeError(f"GitHub request failed with HTTP {error.code}.") from None
     except (URLError, TimeoutError) as error:
         raise RuntimeError("Could not reach GitHub.") from error
+    except ValueError:
+        raise RuntimeError("GitHub returned an invalid response.") from None
 
 
 def fetch_repo(name, token=None):

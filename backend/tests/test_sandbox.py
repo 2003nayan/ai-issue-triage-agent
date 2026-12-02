@@ -190,3 +190,12 @@ def test_pending_reviews_are_listed_before_reviewed_ones(client, pool):
         connection.execute("update jobs set created_at = now() - interval '1 day' where (input->>'number')::int = 6")
     triage_all(pool)
     assert [item["number"] for item in client.get("/api/runs", headers=ADMIN).json()["runs"]] == [6, 7]
+
+
+def test_malformed_github_responses_return_the_run_to_pending(client, pool):
+    run = pending_run(client, pool)
+    with patch("app.services.sandbox.add_labels"), patch("app.services.github.urlopen") as urlopen:
+        urlopen.return_value.__enter__.return_value.read.return_value = b"not json"
+        response = client.post(f"/api/runs/{run['run_id']}/approve", headers=ADMIN, json={"reply": "Thanks"})
+    assert response.status_code == 502
+    assert client.get("/api/runs", headers=ADMIN).json()["runs"][0]["review_status"] == "pending"
