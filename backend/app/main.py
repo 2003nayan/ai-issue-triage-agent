@@ -40,6 +40,8 @@ QUOTAS = {
     ),
 }
 SANDBOX_REPO = os.environ.get("TRIAGE_SANDBOX_REPO")
+if SANDBOX_REPO and SANDBOX_REPO.lower() == CORPUS_REPO.lower():
+    raise RuntimeError("TRIAGE_SANDBOX_REPO must not be the read-only corpus repository.")
 SYNC_MINUTES = float(os.environ.get("TRIAGE_SYNC_MINUTES", "5"))
 # GitHub caps webhook payloads at 25 MB; issue events are far smaller.
 MAX_WEBHOOK_BYTES = 1_000_000
