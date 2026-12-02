@@ -1,0 +1,3 @@
+-r requirements-demo.txt
+pytest
+ruff

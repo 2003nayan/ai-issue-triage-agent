@@ -32,3 +32,13 @@ TRIAGE_MODEL_CACHE=data/model python3 -m uvicorn app.main:app
 ```
 
 The first start may download the FastEmbed model. The command above stores it under `backend/data/model` for later starts. Set `TRIAGE_INDEX_PATH` to use an index at a different location. The index contains public issue text and stays local.
+
+## Development checks
+
+From `backend/`, install the development tools and run the same checks as CI. Copy `.env.example` to `.env` to see the supported settings.
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+python -m pytest
+```
