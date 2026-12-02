@@ -69,6 +69,11 @@ def test_comment_names_corpus_issues_as_code():
     assert body.endswith(sandbox.run_marker("run-1"))
 
 
+def test_comment_writes_qualified_corpus_references_as_code():
+    body = sandbox.comment_body("Dup of Microsoft/VSCode#10, not `microsoft/vscode#11`.", "microsoft/vscode", "run-1")
+    assert body.startswith("Dup of `microsoft/vscode#10`, not `microsoft/vscode#11`.")
+
+
 def test_webhook_rejects_bad_signatures(client):
     request = signed(opened(), secret="wrong")
     assert client.post("/webhooks/github", **request).status_code == 401
