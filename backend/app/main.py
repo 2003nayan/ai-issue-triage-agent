@@ -361,12 +361,15 @@ def review_target(connection, run_id):
         update triage_runs r set review_status = 'approved', reviewed_at = now()
         from jobs j
         where r.id = %s and r.job_id = j.id and j.kind = 'sandbox' and r.review_status = 'pending'
+          and lower(j.input->>'repo') = lower(%s)
         returning j.input->>'repo' as repo, (j.input->>'number')::int as number
         """,
-        (run_id,),
+        (run_id, SANDBOX_REPO),
     ).fetchone()
     if run is None:
-        raise HTTPException(status_code=409, detail="This run was already reviewed or does not exist.")
+        raise HTTPException(
+            status_code=409, detail="This run was already reviewed, belongs to another repository, or does not exist."
+        )
     return run
 
 
@@ -376,8 +379,6 @@ def approve_run(run_id: UUID, approval: Approval, request: Request):
     # Claim the run first so a double click cannot post twice.
     with pool.connection() as connection:
         run = review_target(connection, run_id)
-    if run["repo"].lower() != SANDBOX_REPO.lower():
-        raise HTTPException(status_code=409, detail="This run belongs to a different repository.")
     token = os.environ.get("SANDBOX_GITHUB_TOKEN")
     try:
         if not token:

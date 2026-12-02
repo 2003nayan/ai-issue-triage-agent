@@ -152,3 +152,11 @@ def test_rejection_is_recorded_and_blocks_posting(client, pool):
     with patch("app.services.sandbox.send") as send:
         assert client.post(f"/api/runs/{run['run_id']}/approve", headers=ADMIN, json={"reply": "Hi"}).status_code == 409
     send.assert_not_called()
+
+
+def test_runs_from_a_previous_sandbox_stay_pending(client, pool):
+    run = pending_run(client, pool)
+    with patch.object(main, "SANDBOX_REPO", "owner/other"), patch("app.services.sandbox.send") as send:
+        assert client.post(f"/api/runs/{run['run_id']}/approve", headers=ADMIN, json={"reply": "Hi"}).status_code == 409
+    send.assert_not_called()
+    assert client.get("/api/runs", headers=ADMIN).json()["runs"][0]["review_status"] == "pending"
