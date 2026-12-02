@@ -1,6 +1,7 @@
 import { StrictMode, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RepoAnalysis } from './RepoAnalysis';
+import { ReviewQueue } from './ReviewQueue';
 import './style.css';
 
 type Judgment = {
@@ -79,12 +80,15 @@ function SuggestionPanel({ suggestion }: { suggestion: Suggestion }) {
   );
 }
 
-function App() {
-  const [view, setView] = useState<'issue' | 'repo'>(window.location.hash === '#repo' ? 'repo' : 'issue');
+const views = ['issue', 'repo', 'review'] as const;
+type View = typeof views[number];
 
-  function show(next: 'issue' | 'repo') {
+function App() {
+  const [view, setView] = useState<View>(views.find((name) => `#${name}` === window.location.hash) ?? 'issue');
+
+  function show(next: View) {
     setView(next);
-    window.history.replaceState(null, '', next === 'repo' ? '#repo' : window.location.pathname);
+    window.history.replaceState(null, '', next === 'issue' ? window.location.pathname : `#${next}`);
   }
 
   return (
@@ -94,6 +98,7 @@ function App() {
         <nav className="tabs" aria-label="Tools">
           <button type="button" aria-pressed={view === 'issue'} onClick={() => show('issue')}>Check an issue</button>
           <button type="button" aria-pressed={view === 'repo'} onClick={() => show('repo')}>Analyze a repository</button>
+          <button type="button" aria-pressed={view === 'review'} onClick={() => show('review')}>Review queue</button>
         </nav>
       </header>
       <div hidden={view !== 'issue'}><IssueCheck /></div>
@@ -103,6 +108,13 @@ function App() {
           <p>Enter a public GitHub repository to group issues that report the same problem.</p>
         </div>
         <div className="analysis-layout"><RepoAnalysis /></div>
+      </div>
+      <div hidden={view !== 'review'}>
+        <div className="intro">
+          <h1>Review before posting</h1>
+          <p>New issues in the sandbox repository are triaged automatically. Nothing is posted until you approve it.</p>
+        </div>
+        <ReviewQueue />
       </div>
     </main>
   );
