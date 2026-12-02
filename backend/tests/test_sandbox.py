@@ -64,8 +64,9 @@ def test_signature_check():
 
 
 def test_comment_names_corpus_issues_as_code():
-    body = sandbox.comment_body("Same as #10 and `#11`; see owner/x#12.", "microsoft/vscode")
+    body = sandbox.comment_body("Same as #10 and `#11`; see owner/x#12.", "microsoft/vscode", "run-1")
     assert body.startswith("Same as `microsoft/vscode#10` and `#11`; see owner/x#12.")
+    assert body.endswith(sandbox.run_marker("run-1"))
 
 
 def test_webhook_rejects_bad_signatures(client):
@@ -119,6 +120,7 @@ def test_approval_posts_edited_reply_and_labels_once(client, pool):
     run = pending_run(client, pool)
     approval = {"reply": "Thanks! Tracked in #10.", "labels": ["bug", "duplicate"]}
     with patch("app.services.sandbox.add_labels") as add_labels, \
+            patch("app.services.sandbox.find_comment", return_value=None), \
             patch("app.services.sandbox.post_comment", return_value="https://github.com/c/1") as post_comment:
         body = client.post(f"/api/runs/{run['run_id']}/approve", headers=ADMIN, json=approval).json()
         assert client.post(f"/api/runs/{run['run_id']}/approve", headers=ADMIN, json=approval).status_code == 409
@@ -132,7 +134,7 @@ def test_approval_posts_edited_reply_and_labels_once(client, pool):
 
 def test_failed_post_returns_run_to_pending(client, pool):
     run = pending_run(client, pool)
-    with patch("app.services.sandbox.add_labels"), \
+    with patch("app.services.sandbox.add_labels"), patch("app.services.sandbox.find_comment", return_value=None), \
             patch("app.services.sandbox.post_comment", side_effect=github.GitHubError("GitHub refused the change")):
         response = client.post(f"/api/runs/{run['run_id']}/approve", headers=ADMIN, json={"reply": "Thanks"})
     assert response.status_code == 502 and response.json()["detail"] == "GitHub refused the change"
@@ -160,3 +162,16 @@ def test_runs_from_a_previous_sandbox_stay_pending(client, pool):
         assert client.post(f"/api/runs/{run['run_id']}/approve", headers=ADMIN, json={"reply": "Hi"}).status_code == 409
     send.assert_not_called()
     assert client.get("/api/runs", headers=ADMIN).json()["runs"][0]["review_status"] == "pending"
+
+
+def test_retry_after_a_lost_response_reuses_the_posted_comment(client, pool):
+    run = pending_run(client, pool)
+    url = f"/api/runs/{run['run_id']}/approve"
+    with patch("app.services.sandbox.add_labels"), patch("app.services.sandbox.find_comment", return_value=None), \
+            patch("app.services.sandbox.post_comment", side_effect=github.GitHubError("Could not reach GitHub.")):
+        assert client.post(url, headers=ADMIN, json={"reply": "Thanks"}).status_code == 502
+    posted = [{"body": "Thanks" + sandbox.run_marker(run["run_id"]), "html_url": "https://github.com/c/9"}]
+    with patch("app.services.sandbox.add_labels"), patch("app.services.github.get", return_value=(posted, "")), \
+            patch("app.services.sandbox.post_comment") as post_comment:
+        assert client.post(url, headers=ADMIN, json={"reply": "Thanks"}).json()["posted"]["comment_url"].endswith("/9")
+    post_comment.assert_not_called()

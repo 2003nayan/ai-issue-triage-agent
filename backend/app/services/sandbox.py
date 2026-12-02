@@ -64,9 +64,28 @@ def send(method, path, token, payload):
         raise github.GitHubError("Could not reach GitHub.") from error
 
 
-def comment_body(reply, corpus_repo):
+def run_marker(run_id):
+    return f"<!-- triage-run:{run_id} -->"
+
+
+def comment_body(reply, corpus_repo, run_id):
     """Write corpus issues as code, so GitHub neither links them to sandbox issues nor notifies the corpus repo."""
-    return CORPUS_REFERENCE.sub(lambda match: f"`{corpus_repo}#{match[1]}`", reply.strip()) + FOOTER
+    return CORPUS_REFERENCE.sub(lambda match: f"`{corpus_repo}#{match[1]}`", reply.strip()) + FOOTER + run_marker(run_id)
+
+
+def find_comment(repo, number, run_id, token):
+    """Return the URL of a comment already posted for this run, for example before a response timed out."""
+    url = f"{github.API}/repos/{repo}/issues/{number}/comments?per_page=100"
+    for _ in range(MAX_SYNC_PAGES):
+        items, links = github.get(url, token)
+        for item in items:
+            if run_marker(run_id) in (item.get("body") or ""):
+                return item["html_url"]
+        next_page = github.NEXT_PAGE.search(links)
+        if not next_page:
+            return None
+        url = next_page[1]
+    return None
 
 
 def add_labels(repo, number, labels, token):

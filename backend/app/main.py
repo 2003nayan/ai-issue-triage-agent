@@ -385,8 +385,10 @@ def approve_run(run_id: UUID, approval: Approval, request: Request):
             raise github.GitHubError("Set SANDBOX_GITHUB_TOKEN to post to GitHub.")
         # Labels first: re-adding them on a retry is harmless, a second comment is not.
         sandbox.add_labels(run["repo"], run["number"], approval.labels, token)
-        url = sandbox.post_comment(run["repo"], run["number"], sandbox.comment_body(approval.reply, CORPUS_REPO), token)
-    except github.GitHubError as error:
+        url = sandbox.find_comment(run["repo"], run["number"], run_id, token) or sandbox.post_comment(
+            run["repo"], run["number"], sandbox.comment_body(approval.reply, CORPUS_REPO, run_id), token
+        )
+    except (github.GitHubError, RuntimeError) as error:
         with pool.connection() as connection:
             connection.execute(
                 "update triage_runs set review_status = 'pending', reviewed_at = null where id = %s", (run_id,)
