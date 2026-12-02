@@ -148,6 +148,14 @@ async def lifespan(app):
     url = os.environ["DATABASE_URL"]
     migrate(url)
     app.state.pool = create_pool(url)
+    with app.state.pool.connection() as connection:
+        # A restart mid-approval leaves the run approved but unposted; let the maintainer approve it again.
+        connection.execute(
+            """
+            update triage_runs set review_status = 'pending', reviewed_at = null
+            where review_status = 'approved' and posted is null and reviewed_at < now() - interval '2 minutes'
+            """
+        )
     embedder = Embedder(os.environ.get("TRIAGE_MODEL_CACHE"))
     app.state.search = IssueSearch(app.state.pool, embedder, CORPUS_REPO)
     app.state.cache = DatabaseCache(app.state.pool)
