@@ -26,7 +26,7 @@ button:disabled { cursor: default; }
   border-bottom: 1px solid #dce0d6;
 }
 .masthead a { font-size: .875rem; }
-.brand { display: inline-flex; align-items: center; gap: .7rem; font-weight: 720; }
+.brand { display: inline-flex; align-items: center; gap: .7rem; font-weight: 720; text-decoration: none; }
 .mark {
   display: grid;
   gap: 3px;

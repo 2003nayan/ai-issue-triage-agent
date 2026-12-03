@@ -11,6 +11,14 @@
     {
       "source": "/api/:path*",
       "destination": "https://ai-issue-triage-agent.onrender.com/api/:path*"
+    },
+    {
+      "source": "/app",
+      "destination": "/app/index.html"
+    },
+    {
+      "source": "/app/",
+      "destination": "/app/index.html"
     }
   ]
 }

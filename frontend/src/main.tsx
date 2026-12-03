@@ -95,7 +95,7 @@ function App() {
   return (
     <main>
       <header className="masthead">
-        <span className="brand"><span className="mark" aria-hidden="true"><i /><i /><i /></span> Issue Triage</span>
+        <a className="brand" href="/"><span className="mark" aria-hidden="true"><i /><i /><i /></span> Issue Triage</a>
         <nav className="tabs" aria-label="Tools">
           <button type="button" aria-pressed={view === 'issue'} onClick={() => show('issue')}>Check an issue</button>
           <button type="button" aria-pressed={view === 'repo'} onClick={() => show('repo')}>Analyze a repository</button>
