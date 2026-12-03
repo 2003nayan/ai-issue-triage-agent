@@ -40,7 +40,7 @@ Submitted reports become rows in the `jobs` table. A background worker in the sa
 
 ## Analyze a repository
 
-The **Analyze a repository** tab takes a public GitHub link, such as `https://github.com/microsoft/vscode`. It fetches the newest open issues and skips pull requests. Then it embeds each report and groups issues whose cosine similarity to an earlier report is at least 0.90. A score of 0.95 or more is marked near-identical. The earliest report in each group is shown as the likely original. When `GROQ_API_KEY` is set, the 15 largest groups get a one-sentence summary and a check of which members describe the same specific problem. Reports too short to compare are counted separately.
+The repository scanner at `/app/` takes a public GitHub link, such as `https://github.com/microsoft/vscode`. It fetches the newest open issues and skips pull requests. Then it embeds each report and groups issues whose cosine similarity to an earlier report is at least 0.90. A score of 0.95 or more is marked near-identical. The earliest report in each group is shown as the likely original. When `GROQ_API_KEY` is set, the 15 largest groups get a one-sentence summary and a check of which members describe the same specific problem. Reports too short to compare are counted separately.
 
 The analysis runs as a background job with progress updates. Results for the same repository are reused for a day. `TRIAGE_ANALYSIS_LIMIT` caps the number of issues (default 2,000). Unauthenticated GitHub requests are limited to 60 an hour. Set `GITHUB_TOKEN` to a token that can read public repositories, or the download may stop early and only the issues fetched so far are analyzed.
 
@@ -50,7 +50,7 @@ New issues in a sandbox repository are triaged automatically, and nothing is pos
 
 1. Create a test repository and a fine-grained token limited to it, with **Issues: Read and write**.
 2. Set `TRIAGE_SANDBOX_REPO`, `SANDBOX_GITHUB_TOKEN`, and a long random `TRIAGE_ADMIN_TOKEN`.
-3. Open the **Review queue** tab and enter the admin token. Edit the reply and labels, then choose **Approve and post** or **Reject**.
+3. Use the authenticated endpoints listed in FastAPI's `/docs` to review runs and approve or reject a draft. Send the admin token as an `Authorization: Bearer` header.
 
 Issues arrive in two ways. A webhook at `POST /webhooks/github` (`issues` events, signed with `GITHUB_WEBHOOK_SECRET`) queues them immediately; repeated deliveries are ignored. A sync also checks the open issues every `TRIAGE_SYNC_MINUTES` (default 5) and on startup, so issues opened while a free-tier server was asleep are not missed. Each issue is triaged once.
 

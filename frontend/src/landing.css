@@ -92,8 +92,7 @@ a:focus-visible { outline: 3px solid #6e8c40; outline-offset: 4px; }
 .workflow-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.4rem; }
 .workflow article { display: flex; flex-direction: column; border: 1px solid #dce4d6; border-radius: .8rem; padding: 1.2rem; background: #fff; }
 .workflow h3 { font-size: 1.12rem; letter-spacing: -.02em; }
-.workflow p { margin: .5rem 0 1rem; color: #496052; font-size: .94rem; }
-.workflow a { align-self: start; margin-top: auto; color: #264f37; font-size: .88rem; font-weight: 700; }
+.workflow p { margin-top: .5rem; color: #496052; font-size: .94rem; }
 .site-footer { border-top: 1px solid #dce4d6; min-height: 4.5rem; font-size: .88rem; }
 
 @media (max-width: 880px) {

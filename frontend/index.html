@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Find possible duplicate GitHub issues, compare related reports, and review suggested triage before posting.">
+    <meta name="description" content="Scan a public GitHub repository for possible duplicates and compare similar open issues.">
     <meta name="theme-color" content="#102a23">
     <title>Issue Triage | Find duplicate GitHub issues</title>
     <link rel="stylesheet" href="/src/landing.css">
     <script>
       if (['#issue', '#repo', '#review'].includes(window.location.hash)) {
-        window.location.replace('/app/' + window.location.hash);
+        window.location.replace('/app/' + window.location.search);
       }
     </script>
   </head>
@@ -22,7 +22,7 @@
         </a>
         <nav aria-label="Main navigation">
           <a href="#workflow">How it works</a>
-          <a class="header-action" href="/app/#repo">Open app <span aria-hidden="true">↗</span></a>
+          <a class="header-action" href="/app/">Open app <span aria-hidden="true">↗</span></a>
         </nav>
       </header>
       <main class="wrap hero">
@@ -30,7 +30,7 @@
           <h1>Find duplicate<br class="desktop-break"> GitHub issues.</h1>
           <p>Scan a public repository for open issues that might describe the same bug. See which reports match and where to start reviewing.</p>
           <div class="hero-actions">
-            <a class="button" href="/app/#repo">Analyze a repository <span aria-hidden="true">→</span></a>
+            <a class="button" href="/app/">Analyze a repository <span aria-hidden="true">→</span></a>
             <a class="text-action" href="#example">See an example</a>
           </div>
         </div>
@@ -66,18 +66,15 @@
       <div class="workflow-grid">
         <article>
           <h3>Scan a repository</h3>
-          <p>Paste a public GitHub link. Similar open issues appear together, with the earliest report at the top.</p>
-          <a href="/app/#repo">Find similar issues <span aria-hidden="true">→</span></a>
+          <p>Paste a public GitHub link to check its newest open issues.</p>
         </article>
         <article>
-          <h3>Check a new report</h3>
-          <p>Paste a bug report to compare it with known VS Code issues and see the evidence for a possible match.</p>
-          <a href="/app/#issue">Check an issue <span aria-hidden="true">→</span></a>
+          <h3>Find related reports</h3>
+          <p>See which reports describe similar symptoms and start with the earliest report in each group.</p>
         </article>
         <article>
-          <h3>Review suggested triage</h3>
-          <p>Maintainers can edit suggested replies and labels for a connected sandbox repository before posting.</p>
-          <a href="/app/#review">Open the review queue <span aria-hidden="true">→</span></a>
+          <h3>Compare on GitHub</h3>
+          <p>Open the linked reports to see if the same steps trigger the same bug.</p>
         </article>
       </div>
     </section>
