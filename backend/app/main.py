@@ -75,8 +75,8 @@ def run_analysis(app, job, api_key):
         raise JobFailed(str(error)) from error
     if not issues:
         if limited:
-            raise JobFailed("The newest entries in this repository are all pull requests, so no issues were found to analyze.")
-        raise JobFailed("This repository has no issues to analyze.")
+            raise JobFailed("The download stopped before any open issues were found.")
+        raise JobFailed("This repository has no open issues to analyze.")
     complete = None
     if api_key:
         complete = app.state.cache.wrap(
@@ -293,6 +293,7 @@ def queue_analysis(body: AnalysisRequest, request: Request):
             """
             select id, status from jobs
             where kind = 'analysis' and lower(input->>'repo') = lower(%s) and status <> 'failed'
+              and input->>'issue_state' = 'open'
               and created_at > now() - %s::interval
             order by created_at desc limit 1
             """,
@@ -302,7 +303,8 @@ def queue_analysis(body: AnalysisRequest, request: Request):
             return {"job_id": str(existing["id"]), "status": existing["status"], "repo": repo, "reused": True}
         check_quota(connection, request, "analysis")
         row = connection.execute(
-            "insert into jobs (kind, input) values ('analysis', %s) returning id", (Jsonb({"repo": repo}),)
+            "insert into jobs (kind, input) values ('analysis', %s) returning id",
+            (Jsonb({"repo": repo, "issue_state": "open"}),),
         ).fetchone()
     return {"job_id": str(row["id"]), "status": "queued", "repo": repo, "reused": False}
 

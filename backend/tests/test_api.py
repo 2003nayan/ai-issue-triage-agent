@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from app import main, worker
 from app.llm.cache import DatabaseCache
@@ -199,8 +200,14 @@ REPO_ISSUES = [
 
 def test_repository_analysis_reports_groups(client, pool):
     main.app.state.search.embedder = FakeEmbedder()
+    with pool.connection() as connection:
+        old_job = connection.execute(
+            "insert into jobs (kind, input, status) values ('analysis', %s, 'done') returning id",
+            (Jsonb({"repo": "owner/repo"}),),
+        ).fetchone()
     queued = client.post("/api/analyses", json={"repo_url": "https://github.com/Owner/Repo"}).json()
     assert queued["repo"] == "Owner/Repo" and not queued["reused"]
+    assert queued["job_id"] != str(old_job["id"])
     assert client.post("/api/analyses", json={"repo_url": "owner/repo"}).json()["job_id"] == queued["job_id"]
     with patch.dict("os.environ", {}, clear=True), \
             patch("app.services.github.fetch_repo", return_value={"full_name": "Owner/Repo"}), \

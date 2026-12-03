@@ -125,24 +125,23 @@ li span { display: inline-block; margin-right: .55rem; font-size: .875rem; font-
 .repo-row input { margin: 0; }
 .repo-row .primary { flex: none; }
 .analysis h2 { margin-bottom: 1rem; overflow-wrap: anywhere; }
-.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: .6rem; margin: 0 0 1rem; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; margin: 0 0 1rem; }
 .stats div { border: 1px solid #dce0d6; border-radius: 10px; padding: .7rem .8rem; background: #fafbf8; }
 .stats dt { color: #4e5b51; font-size: .8rem; }
 .stats dd { margin: 0; font-size: 1.6rem; font-weight: 720; letter-spacing: -.03em; }
 .note { color: #4e5b51; font-size: .875rem; margin-bottom: .75rem; }
+.scan-details summary { cursor: pointer; font-weight: 650; width: fit-content; }
+.scan-details ul { margin: .5rem 0 0; padding-inline-start: 1.25rem; }
 .groups { margin: 1rem 0 0; padding: 0; list-style: none; display: grid; gap: .9rem; }
 .groups > li { border: 1px solid #dce0d6; border-radius: 12px; padding: 1rem; }
-.group-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
 .group-summary { margin-top: .35rem; }
 .canonical-label { margin-top: .7rem; color: #4e5b51; font-size: .8rem; font-weight: 650; }
 .issue-link { display: block; padding: .3rem 0; overflow-wrap: anywhere; }
 .issue-link span { display: inline-block; margin-right: .5rem; font-size: .875rem; font-weight: 650; }
-.state { margin-left: .5rem; font-size: .75rem; font-style: normal; color: #4e5b51; text-transform: capitalize; }
 .members { margin-top: .4rem; }
 .members li { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; padding: .35rem 0; }
 .members .issue-link { flex: 1 1 18rem; padding: 0; }
-.score { font-size: .8rem; font-weight: 650; color: #4e5b51; font-variant-numeric: tabular-nums; }
-.score.near_identical { color: #8a2f1d; }
+.strong-match { font-size: .8rem; font-weight: 650; color: #4e5b51; }
 .confirmed { border-radius: 999px; background: #ebf4dd; color: #3c5a24; padding: .05rem .5rem; font-size: .75rem; font-weight: 650; }
 
 @media (max-width: 740px) {

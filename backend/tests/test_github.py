@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -29,15 +30,19 @@ def item(number, pull=False):
     return {**issue, "pull_request": {}} if pull else issue
 
 
-def test_fetch_issues_skips_pull_requests_and_follows_pages():
+def test_fetch_issues_only_includes_open_issues_and_follows_pages():
     pages = {
-        None: ([item(5), item(4, pull=True), item(3)], '<https://api.github.com/next>; rel="next"'),
+        None: ([item(5), {**item(6), "state": "closed"}, item(4, pull=True), item(3)],
+               '<https://api.github.com/next>; rel="next"'),
         "https://api.github.com/next": ([item(2), item(1)], ""),
     }
     seen = []
 
     def fake_get(url, token):
-        return pages["https://api.github.com/next" if url.endswith("next") else None]
+        if url == "https://api.github.com/next":
+            return pages[url]
+        assert parse_qs(urlsplit(url).query)["state"] == ["open"]
+        return pages[None]
 
     with patch.object(github, "get", fake_get):
         issues, skipped, limited = github.fetch_issues("o/r", 3, on_page=seen.append)

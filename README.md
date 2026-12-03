@@ -40,7 +40,7 @@ Submitted reports become rows in the `jobs` table. A background worker in the sa
 
 ## Analyze a repository
 
-The **Analyze a repository** tab takes a public GitHub link, such as `https://github.com/microsoft/vscode`. It fetches the newest issues and skips pull requests. Then it embeds each report and groups issues whose cosine similarity to an earlier report is at least 0.90. A score of 0.95 or more is marked near-identical. The earliest report in each group is shown as the likely original. When `GROQ_API_KEY` is set, the 15 largest groups get a one-sentence summary and a check of which members describe the same specific problem. Reports too short to compare are counted separately.
+The **Analyze a repository** tab takes a public GitHub link, such as `https://github.com/microsoft/vscode`. It fetches the newest open issues and skips pull requests. Then it embeds each report and groups issues whose cosine similarity to an earlier report is at least 0.90. A score of 0.95 or more is marked near-identical. The earliest report in each group is shown as the likely original. When `GROQ_API_KEY` is set, the 15 largest groups get a one-sentence summary and a check of which members describe the same specific problem. Reports too short to compare are counted separately.
 
 The analysis runs as a background job with progress updates. Results for the same repository are reused for a day. `TRIAGE_ANALYSIS_LIMIT` caps the number of issues (default 2,000). Unauthenticated GitHub requests are limited to 60 an hour. Set `GITHUB_TOKEN` to a token that can read public repositories, or the download may stop early and only the issues fetched so far are analyzed.
 
@@ -77,6 +77,14 @@ The `Dockerfile` builds the frontend, installs the API, and bakes the embedding 
 3. **Webhook (optional):** in the sandbox repository, go to Settings → Webhooks and add `https://<service>.onrender.com/webhooks/github`. Use content type `application/json`, the generated `GITHUB_WEBHOOK_SECRET`, and the **Issues** event. Without it, the sync finds new issues within `TRIAGE_SYNC_MINUTES`.
 
 Free Render services sleep after 15 idle minutes, and the first request then takes about a minute. To protect the free Groq quota, each visitor can queue 20 issue checks and 3 new repository analyses an hour. The whole demo is capped at 300 checks and 10 analyses a day (`TRIAGE_DEMO_HOURLY`, `TRIAGE_DEMO_DAILY`, `TRIAGE_ANALYSIS_HOURLY`, `TRIAGE_ANALYSIS_DAILY`). The hourly limit trusts the `X-Forwarded-For` header, so the daily cap is the hard limit.
+
+## Host the frontend on Vercel
+
+Import the GitHub repository into Vercel and set the **Root Directory** to `frontend`. Add `RENDER_BACKEND_URL` to the Vercel project's environment variables for Production and Preview. Use your Render service's public HTTPS URL, with no route suffix.
+
+Deploy the Vercel project. The repository's `frontend/vercel.mjs` builds the Vite app and forwards `/api/*` and `/health` to Render. Keep the database credentials, GitHub tokens, Groq key, and webhook configuration on Render.
+
+Open `/health` on the Vercel domain and verify that it returns `{"status":"ready"}`. Then open the homepage and run a repository scan. The interface loads from Vercel, while the first scan can wait for a sleeping Render instance to start.
 
 ## Development checks
 

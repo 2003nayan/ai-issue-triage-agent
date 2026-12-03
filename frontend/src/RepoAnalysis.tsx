@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { waitForBackend } from './backend';
 
-type Issue = { number: number; title: string; state: string };
-type Member = Issue & { score: number; tier: 'near_identical' | 'similar' };
+type Issue = { number: number; title: string };
+type Member = Issue & { tier: 'near_identical' | 'similar' };
 type Group = { canonical: Issue; members: Member[]; summary?: string; same_problem?: number[]; low_detail?: boolean };
 
 type Analysis = {
@@ -12,12 +13,9 @@ type Analysis = {
   too_short: number;
   thresholds: { group: number; near_identical: number };
   groups_count: number;
-  grouped_issues: number;
   possible_duplicates: number;
-  near_identical: number;
   unique_issues: number;
   checked_groups: number;
-  low_detail_groups: number;
   confirmed_same_problem: number | null;
   groups: Group[];
 };
@@ -31,7 +29,7 @@ type AnalysisJob = {
 };
 
 const stageNames = {
-  fetching: 'Fetching issues from GitHub',
+  fetching: 'Fetching open issues from GitHub',
   embedding: 'Comparing reports',
   grouping: 'Grouping similar issues',
   summarizing: 'Summarizing the largest groups',
@@ -49,29 +47,24 @@ function progressText(job: AnalysisJob) {
 
 function GroupCard({ group, repo }: { group: Group; repo: string }) {
   const url = (number: number) => `https://github.com/${repo}/issues/${number}`;
-  const confirmed = new Set(group.same_problem ?? []);
+  const aiMatches = new Set(group.same_problem ?? []);
   return (
     <li className={group.low_detail ? 'group low-detail' : 'group'}>
-      <div className="group-heading">
-        <h3>{group.members.length + 1} issues{group.low_detail ? ' · low detail' : ''}</h3>
-        <span className="score">top score {group.members[0].score.toFixed(2)}</span>
-      </div>
+      <h3>{group.members.length + 1} similar reports</h3>
+      {group.low_detail && <p className="note">These reports have little detail. A shared template can make them look similar.</p>}
       {group.summary && <p className="group-summary">{group.summary}</p>}
-      <p className="canonical-label">Earliest report</p>
+      <p className="canonical-label">Start here · Earliest report in this group</p>
       <a className="issue-link" href={url(group.canonical.number)}>
         <span>#{group.canonical.number}</span>{group.canonical.title}
-        <em className={`state ${group.canonical.state}`}>{group.canonical.state}</em>
       </a>
       <ul className="members">
         {group.members.map((member) => <li key={member.number}>
           <a className="issue-link" href={url(member.number)}>
             <span>#{member.number}</span>{member.title}
-            <em className={`state ${member.state}`}>{member.state}</em>
           </a>
-          <span className={`score ${member.tier}`} title="Cosine similarity to the earliest report">
-            {member.score.toFixed(2)}{member.tier === 'near_identical' ? ' · near-identical' : ''}
-          </span>
-          {confirmed.has(member.number) && <span className="confirmed">same problem</span>}
+          {member.tier === 'near_identical' && <span className="strong-match">Very close match</span>}
+          {aiMatches.has(group.canonical.number) && aiMatches.has(member.number) &&
+            <span className="confirmed">AI flagged the same problem</span>}
         </li>)}
       </ul>
     </li>
@@ -80,11 +73,10 @@ function GroupCard({ group, repo }: { group: Group; repo: string }) {
 
 function Report({ analysis }: { analysis: Analysis }) {
   const stats = [
-    ['Issues analyzed', analysis.analyzed],
-    ['Similar groups', analysis.groups_count],
+    ['Open issues scanned', analysis.analyzed],
+    ['Groups to review', analysis.groups_count],
     ['Possible duplicates', analysis.possible_duplicates],
-    ['Near-identical', analysis.near_identical],
-    ['Likely unique', analysis.unique_issues],
+    ['No close match', analysis.unique_issues],
   ] as const;
   const { group, near_identical: nearIdentical } = analysis.thresholds;
   return (
@@ -93,21 +85,23 @@ function Report({ analysis }: { analysis: Analysis }) {
       <dl className="stats">
         {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
-      {analysis.confirmed_same_problem !== null && <p className="note">
-        The AI checked the {analysis.checked_groups} largest groups and found {analysis.confirmed_same_problem} later
-        report{analysis.confirmed_same_problem === 1 ? '' : 's'} describing the same problem as an earlier one.
-        {analysis.low_detail_groups > 0 && ` ${analysis.low_detail_groups} group${analysis.low_detail_groups === 1
-          ? ' contains' : 's contain'} empty templates or placeholder text and ${analysis.low_detail_groups === 1
-          ? 'is' : 'are'} listed last.`}
+      {analysis.groups.length > 0 && <p className="note">
+        Each group has an earliest report and other issues that sound like it. Start with that report, then compare the
+        others to see if they describe the same bug.
       </p>}
-      <p className="note">
-        Scores are the cosine similarity between reports, from 0 to 1. Issues at {group.toFixed(2)} or above are grouped
-        with the earliest similar report; {nearIdentical.toFixed(2)} or above is near-identical. Similar groups are
-        candidates for review, not confirmed duplicates.
-        {analysis.too_short > 0 && ` ${analysis.too_short} reports were too short to compare.`}
-        {analysis.skipped_pull_requests > 0 && ` ${analysis.skipped_pull_requests} pull requests were skipped.`}
-        {analysis.limited && ' GitHub stopped the download early, so only the newest issues were analyzed.'}
-      </p>
+      {analysis.limited && <p className="note">The download ended early. These results cover the open issues fetched so far.</p>}
+      <details className="scan-details note">
+        <summary>How matching works</summary>
+        <ul>
+          <li>Each match is compared with the earliest report in its group.</li>
+          <li>The app groups reports with scores of {group.toFixed(2)} or higher and marks scores of
+            {' '}{nearIdentical.toFixed(2)} or higher as very close matches.</li>
+          {analysis.too_short > 0 && <li>Reports with too little detail to compare: {analysis.too_short}</li>}
+          {analysis.skipped_pull_requests > 0 && <li>Pull requests skipped: {analysis.skipped_pull_requests}</li>}
+          {analysis.confirmed_same_problem !== null &&
+            <li>Groups reviewed by AI: {analysis.checked_groups}</li>}
+        </ul>
+      </details>
       {analysis.groups.length === 0
         ? <p className="message">No similar issues were found.</p>
         : <ol className="groups">
@@ -132,8 +126,9 @@ export function RepoAnalysis() {
     setError('');
     setAnalysis(null);
     setPending(true);
-    setStatus('Queued…');
+    setStatus('Connecting to the analysis service…');
     try {
+      await waitForBackend();
       const response = await fetch('/api/analyses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -147,6 +142,7 @@ export function RepoAnalysis() {
       }
       if (!response.ok) throw new Error('Request failed');
       const { job_id: jobId } = await response.json();
+      setStatus('Queued…');
       while (true) {
         const poll = await fetch(`/api/analyses/${jobId}`, { signal: AbortSignal.timeout(15_000) });
         if (!poll.ok) throw new Error('Request failed');
@@ -177,20 +173,20 @@ export function RepoAnalysis() {
           <div className="repo-row">
             <input id="repo" value={repoUrl} maxLength={300} required disabled={pending}
               onChange={(event) => setRepoUrl(event.target.value)} placeholder="https://github.com/owner/name" />
-            <button className="primary" disabled={pending || !repoUrl.trim()}>{pending ? 'Analyzing…' : 'Analyze'}</button>
+            <button className="primary" disabled={pending || !repoUrl.trim()}>
+              {pending ? 'Checking…' : 'Find similar issues'}
+            </button>
           </div>
           <div className="reply-actions">
             <button type="button" className="example" disabled={pending}
               onClick={() => setRepoUrl('https://github.com/microsoft/vscode')}>Use microsoft/vscode</button>
-            <span>Public repositories only. The newest issues are analyzed, up to a limit.</span>
+            <span>Checks the newest open issues in public repositories.</span>
           </div>
         </form>
       </section>
-      <section className="panel results" aria-busy={pending}>
+      <section className="panel" aria-busy={pending} hidden={!error && !pending && !analysis}>
         {error && <p className="message" role="alert">{error}</p>}
         {pending && <p className="message" role="status">{status}</p>}
-        {!error && !pending && !analysis &&
-          <p className="message">Groups of similar issues, their similarity scores, and counts will appear here.</p>}
         {analysis && <Report analysis={analysis} />}
       </section>
     </>

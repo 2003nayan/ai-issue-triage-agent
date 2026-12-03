@@ -1,5 +1,6 @@
 import { StrictMode, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { waitForBackend } from './backend';
 import { RepoAnalysis } from './RepoAnalysis';
 import { ReviewQueue } from './ReviewQueue';
 import './style.css';
@@ -104,8 +105,8 @@ function App() {
       <div hidden={view !== 'issue'}><IssueCheck /></div>
       <div hidden={view !== 'repo'}>
         <div className="intro">
-          <h1>Find repeated issues</h1>
-          <p>Enter a public GitHub repository to group issues that report the same problem.</p>
+          <h1>Find similar issues</h1>
+          <p>Paste a GitHub repository link to find open issues that may describe the same problem.</p>
         </div>
         <div className="analysis-layout"><RepoAnalysis /></div>
       </div>
@@ -134,8 +135,9 @@ function IssueCheck() {
     setError('');
     setResult(null);
     setPending(true);
-    setStatus('Queued…');
+    setStatus('Connecting to the analysis service…');
     try {
+      await waitForBackend();
       const response = await fetch('/api/demo/triage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -148,6 +150,7 @@ function IssueCheck() {
       }
       if (!response.ok) throw new Error('Request failed');
       const { job_id: jobId } = await response.json();
+      setStatus('Queued…');
       setResult(await pollJob(jobId));
     } catch {
       setError('Couldn’t check this issue. Check your connection and try again.');
