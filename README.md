@@ -80,9 +80,9 @@ Free Render services sleep after 15 idle minutes, and the first request then tak
 
 ## Host the frontend on Vercel
 
-Import the GitHub repository into Vercel and set the **Root Directory** to `frontend`. Add `RENDER_BACKEND_URL` to the Vercel project's environment variables for Production and Preview. Use your Render service's public HTTPS URL, with no route suffix.
+Import the GitHub repository into Vercel and set the **Root Directory** to `frontend`.
 
-Deploy the Vercel project. The repository's `frontend/vercel.mjs` builds the Vite app and forwards `/api/*` and `/health` to Render. Keep the database credentials, GitHub tokens, Groq key, and webhook configuration on Render.
+Deploy the Vercel project. The repository's `frontend/vercel.json` builds the Vite app and forwards `/api/*` and `/health` to the public Render service. Update both destinations if you deploy a different Render service. Keep the database credentials, GitHub tokens, Groq key, and webhook configuration on Render.
 
 Open `/health` on the Vercel domain and verify that it returns `{"status":"ready"}`. Then open the homepage and run a repository scan. The interface loads from Vercel, while the first scan can wait for a sleeping Render instance to start.
 
